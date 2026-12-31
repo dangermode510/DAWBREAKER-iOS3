@@ -97,12 +97,45 @@ inline d2 svfPair(d2 x, double *st, double a1, double a2, double a3, double k, l
 /// Wraps the voice at its loop points; false when it ran off its region.
 inline bool advanceBounds(const DAWQSStretch &s, DAWQSVoiceState &v) noexcept {
     if (s.looping) {
-        const double ls = double(s.loopStart), le = double(s.loopEnd);
+        // Markers can be edited after a note starts. Keep the loop inside the region that
+        // voice owns. A loop shorter than two frames is not a playable repeating range.
+        const double ls = double(smax(s.loopStart, s.regionStart));
+        const double le = double(smin(s.loopEnd, s.regionEnd));
         const double len = le - ls;
-        if (v.dir > 0 && v.pos >= le) {
-            if (s.forwardLoop && !s.reverse) v.pos -= len; else { v.dir = -1; v.pos = 2 * le - v.pos; }
-        } else if (v.dir < 0 && v.pos < ls) {
-            if (s.forwardLoop && s.reverse) v.pos += len; else { v.dir = 1; v.pos = 2 * ls - v.pos; }
+        if (len >= 2) {
+            bool reflected = false;
+            if (v.dir > 0 && v.pos >= le) {
+                if (s.forwardLoop && !s.reverse) {
+                    v.pos -= len;
+                    // At high pitch a single output sample may traverse several short loops.
+                    // Keep the ordinary one-wrap arithmetic exact; fold only the overshoot.
+                    if (v.pos >= le) v.pos = ls + std::fmod(v.pos - ls, len);
+                } else { v.dir = -1; v.pos = 2 * le - v.pos; reflected = true; }
+            } else if (v.dir < 0 && v.pos < ls) {
+                if (s.forwardLoop && s.reverse) {
+                    v.pos += len;
+                    if (v.pos < ls) {
+                        const double phase = std::fmod(v.pos - ls, len);
+                        v.pos = ls + (phase < 0 ? phase + len : phase);
+                    }
+                } else { v.dir = 1; v.pos = 2 * ls - v.pos; reflected = true; }
+            }
+            // Ping-pong may cross both boundaries in one sample. Fold the remaining
+            // travel onto a triangle in constant time, not a pitch-dependent while loop.
+            if (reflected && (v.pos < ls || v.pos > le)) {
+                const double period = 2 * len;
+                double phase = std::fmod(v.pos - ls, period);
+                if (phase < 0) phase += period;
+                if (phase == 0 || phase == len) v.dir = -1;
+                else if (phase > len) v.dir = -v.dir;
+                v.pos = phase <= len ? ls + phase : le - (phase - len);
+            }
+            // Preserve the ordinary alternate-loop turn at its upper marker, except when
+            // that marker is the region's exclusive end: there is no sample there.
+            if (reflected && v.pos == le && le == double(s.regionEnd)) v.pos = le - 1;
+            // Full-region loops must play the final source frame before wrapping. The
+            // one-shot end sentinel below would otherwise stop them one frame too soon.
+            if (v.pos >= ls && v.pos <= le && (!s.forwardLoop || v.pos < le)) return true;
         }
     }
     if (v.dir > 0) return v.pos < double(s.regionEnd - 1);
