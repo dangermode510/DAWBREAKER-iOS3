@@ -44,7 +44,7 @@ enum ImportLimits {
     /// Sounds the arrangement, the Library and Sample Folders take (`SampleFolders.audioExtensions`).
     static let audioExtensions: Set<String> = ["wav", "aif", "aiff", "caf", "m4a", "mp3", "flac", "aac"]
     /// MIDI files by name (`MIDIFile.extensions`); one with no extension is read by its first bytes.
-    static let midiExtensions: Set<String> = ["mid", "midi", "smf", "kar", "rmi"]
+    static let midiExtensions: Set<String> = ["mid", "midi", "smf", "kar", "rmi", "midi2"]
 
     /// Extensions each kind accepts (lower case).
     static func extensions(_ kind: Kind) -> Set<String> {

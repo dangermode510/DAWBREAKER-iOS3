@@ -1,0 +1,25 @@
+name: AAF project interchange regression
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'DAWBREAKER.swiftpm/Model/AAFInterchange.swift'
+      - 'DAWBREAKER.swiftpm/Model/ProjectInterchangeImport.swift'
+      - 'DAWBREAKER.swiftpm/Model/InterchangeProject.swift'
+      - 'tools/projectinterchange/**'
+      - '.github/workflows/aaf-interchange-regression.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  project-interchange:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: git rev-parse HEAD 'HEAD^{tree}' && swiftc --version
+      - run: sh tools/projectinterchange/check.sh
+      - run: bash tools/projectintegrity/check.sh
+      - run: sh tools/inputsecurity/check.sh

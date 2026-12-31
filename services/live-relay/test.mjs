@@ -3,11 +3,12 @@ import assert from "node:assert/strict";
 import worker,{LiveAdmission,LiveRoom} from "./worker.mjs";
 
 class Storage {
-  map = new Map(); alarm = null;
+  map = new Map(); alarm = null; alarmWrites = 0;
   async get(k){return structuredClone(this.map.get(k));}
   async put(k,v){this.map.set(k,structuredClone(v));}
   async delete(k){this.map.delete(k);}
-  async setAlarm(v){this.alarm=v;}
+  async getAlarm(){return this.alarm;}
+  async setAlarm(v){this.alarm=v;this.alarmWrites++;}
 }
 class Socket {
   readyState=1; sent=[]; attachment=null; bufferedAmount=0;
@@ -145,4 +146,29 @@ test("invalid route/upgrade remains charged and never allocates room", async()=>
   let r;
   for(let i=0;i<31;i++)r=await worker.fetch(new Request("https://example.invalid/nonsense",{headers:{"CF-Connecting-IP":"192.0.2.2"}}),env);
   assert.equal(r.status,429);assert.equal(count,0);
+});
+
+test("packet activity preserves earlier alarms instead of writing on every schedule",async()=>{
+  const ctx=new Context(), room=new LiveRoom(ctx), now=1000;
+  const socket=new Socket();ctx.sockets.push(socket);
+  const base={role:"host",authed:true,last:now,deadline:now+5000};
+  socket.serializeAttachment(base);
+  await room.schedule(now,{expiry:now+9999999});
+  const original=ctx.storage.alarm;
+  for(let i=1;i<=1000;i++){
+    socket.serializeAttachment({...base,last:now+i});
+    await room.schedule(now+i,{expiry:now+9999999});
+  }
+  assert.equal(ctx.storage.alarm,original);
+  assert.equal(ctx.storage.alarmWrites,1);
+  // A newly unauthenticated connection's earlier deadline still takes priority.
+  const newcomer=new Socket();ctx.sockets.push(newcomer);
+  newcomer.serializeAttachment({role:"guest",authed:false,deadline:now+2000});
+  await room.schedule(now+1000,{expiry:now+9999999});
+  assert.equal(ctx.storage.alarm,now+2000);
+  assert.equal(ctx.storage.alarmWrites,2);
+  ctx.sockets.pop();
+  await room.schedule(now+2000,{expiry:now+9999999});
+  assert.ok(ctx.storage.alarm>now+2000);
+  assert.equal(ctx.storage.alarmWrites,3);
 });

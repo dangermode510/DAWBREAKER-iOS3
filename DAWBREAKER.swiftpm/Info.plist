@@ -87,6 +87,28 @@
         </dict>
     </array>
 
+    <!-- The externally specified SMF2 clip format, not a proprietary project format. -->
+    <key>UTImportedTypeDeclarations</key>
+    <array>
+        <dict>
+            <key>UTTypeIdentifier</key>
+            <string>com.tabdanger.dawbreaker.midi2-clip</string>
+            <key>UTTypeDescription</key>
+            <string>MIDI 2.0 Clip File</string>
+            <key>UTTypeConformsTo</key>
+            <array>
+                <string>public.data</string>
+            </array>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key>
+                <array>
+                    <string>midi2</string>
+                </array>
+            </dict>
+        </dict>
+    </array>
+
     <key>CFBundleDocumentTypes</key>
     <array>
         <dict>

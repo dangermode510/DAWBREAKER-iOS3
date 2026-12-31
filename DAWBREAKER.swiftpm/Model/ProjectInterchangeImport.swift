@@ -116,6 +116,12 @@ enum ProjectInterchangeImport {
                 plan = try ProToolsInterchange.parse(InterchangeArchive.read(picked, limit: InterchangeArchive.xmlLimit), name: name,
                                                      cancelled: { ticket.isCancelled })
                 plan.warn("pick the complete Pro Tools session folder to include the Audio Files directory")
+            case "aaf":
+                plan = try AAFInterchange.parse(InterchangeArchive.read(picked, limit: InterchangeArchive.xmlLimit), name: name,
+                                                cancelled: { ticket.isCancelled })
+                if plan.lanes.contains(where: { $0.clips.contains(where: { $0.media.map { plan.embeddedMedia[$0] == nil } ?? false }) }) {
+                    plan.warn("pick the complete AAF project folder to include external media")
+                }
             case "flp":
                 plan = try FLStudioInterchange.parse(InterchangeArchive.read(picked, limit: InterchangeArchive.xmlLimit), name: name,
                                                      cancelled: { ticket.isCancelled })
@@ -149,7 +155,7 @@ enum ProjectInterchangeImport {
         case "logicx": return .unsupported("Select the Logic Pro .logicx package/folder, or a ZIP of it, including Resources and Alternatives. Older unrecognized formats need aligned stems and Standard MIDI.")
         case "ptx", "ptf", "pts": return .unsupported("This Pro Tools session layout is not recognized. Select a supported file or export aligned stems and MIDI.")
         case "flm": return .unsupported("FL Studio Mobile .flm sessions are not yet readable natively. Export a desktop FLP (partial import), or aligned stems and Standard MIDI into a separate folder.")
-        case "aaf": format = "AAF"
+        case "aaf": return .unsupported("Select one little-endian AAF file (or its collected folder/ZIP) with supported PCM audio edits and zero-origin timeline slots. Unknown structures need aligned stems and MIDI.")
         default: format = ext.uppercased()
         }
         return .unsupported("\(format) native sessions are not yet readable. Export aligned audio tracks starting at bar 1 and a Standard MIDI File into a separate folder, then import that folder. This does not restore the original plugins or clip edits.")
@@ -228,6 +234,8 @@ enum ProjectInterchangeImport {
             case "ptx", "ptf", "pts": return try ProToolsInterchange.parse(source.bytes(path, limit: InterchangeArchive.xmlLimit, ticket: ticket),
                     name: name, cancelled: { ticket.isCancelled })
             case "logicx": return try logic(source, prefix: path + "/", name: name, ticket: ticket)
+            case "aaf": return try AAFInterchange.parse(source.bytes(path, limit: InterchangeArchive.xmlLimit, ticket: ticket),
+                                name: name, cancelled: { ticket.isCancelled })
             default: throw unsupported(ext)
             }
         }
@@ -329,15 +337,17 @@ enum ProjectInterchangeImport {
                 guard kind == .audio || kind == .midi else { plan.warn("non-track clips skipped"); continue }
                 if let reference = clip.media {
                     guard kind == .audio else { plan.warn("audio in MIDI track requires manual placement"); continue }
-                    let path = source.resolve(reference)
-                    let cacheKey = path ?? "missing:" + reference
+                    let embedded = plan.embeddedMedia[reference]
+                    let path = embedded != nil ? reference : source.resolve(reference)
+                    let cacheKey = embedded != nil ? "embedded:" + reference : path ?? "missing:" + reference
                     if media[cacheKey] == nil, !failedPaths.contains(cacheKey) {
                         if let path {
                             let ext = (path as NSString).pathExtension.lowercased()
                             let leaf = UUID().uuidString + "." + ext
                             let target = stagedAudio.appendingPathComponent(leaf)
                             do {
-                                try source.copy(path, to: target, ticket: ticket)
+                                if let embedded { try embedded.write(to: target, options: .atomic) }
+                                else { try source.copy(path, to: target, ticket: ticket) }
                                 let size = try target.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
                                 guard size <= InterchangeArchive.archiveLimit - copiedBytes else { throw InterchangeFailure.limit("Project media exceeds import limit.") }
                                 let audio = try AVAudioFile(forReading: target)
@@ -359,9 +369,13 @@ enum ProjectInterchangeImport {
                     }
                     let audio: AudioClip
                     let trimEnd = clip.sourceFrameOffset.flatMap { offset in clip.sourceFrameLength.map { offset + $0 } }
-                    if let available = media[cacheKey], trimEnd.map({ $0 <= UInt64(max(0, available.frames)) }) ?? true { audio = available }
+                    if let available = media[cacheKey],
+                       trimEnd.map({ $0 <= UInt64(max(0, available.frames)) }) ?? true,
+                       plan.format != "AAF (audio edits)" ||
+                           (clip.fileRate == available.sampleRate && clip.fileChannels == available.channels &&
+                            clip.fileSeconds.map({ abs($0*available.sampleRate-Double(available.frames)) <= 1 }) == true) { audio = available }
                     else {
-                        if trimEnd != nil && media[cacheKey] != nil { plan.warn("collected sound does not contain the Logic trim; relink correct source") }
+                        if trimEnd != nil && media[cacheKey] != nil { plan.warn("collected sound does not match source trim or PCM geometry; relink correct source") }
                         plan.warn("offline or unreadable audio clips; use Relink")
                         // Native offline source placeholder has no bookmark and cannot access
                         // unrelated local audio. Use original leaf as label, not authority.
@@ -371,7 +385,7 @@ enum ProjectInterchangeImport {
                         let rate = clip.fileRate ?? 48_000
                         let seconds = clip.fileSeconds ?? ((clip.offset + clip.duration) * 60 / plan.bpm)
                         let frames = Int64(max(1, min(Double(Int64.max / 2), max((seconds * rate).rounded(), Double(trimEnd ?? 0)))))
-                        if trimEnd != nil { plan.warn("offline Logic trim uses project sample rate until relink") }
+                        if trimEnd != nil { plan.warn("offline source trim uses recorded source rate (or project-rate fallback) until relink") }
                         audio = AudioClip(name: leaf, fileName: leaf, sampleRate: rate, frames: frames, channels: min(2, clip.fileChannels ?? 2),
                                           source: ClipSource(path: leaf), stemOrigin: .imported)
                     }

@@ -406,7 +406,7 @@ struct BrowserPanel: View {
         // MIDI files dropped on the Library from outside the app are kept in MIDI Files for
         // later (Model/Session+MIDIFileDrop.swift), and that page opens. Only files are taken
         // here, so the Library's own drags pass over it untouched.
-        .onDrop(of: [.midi, .fileURL], isTargeted: nil) { providers in
+        .onDrop(of: [.midi, .dawMIDI2Clip, .fileURL], isTargeted: nil) { providers in
             guard FileDrop.holdsFiles(providers) else { return false }
             FileDrop.load(providers) { urls in
                 MIDIFileLibrary.keep(urls) { kept, skipped in

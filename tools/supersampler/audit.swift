@@ -309,6 +309,38 @@ for r in [44_100.0, 96_000.0, 192_000.0] {
     line(abs(g) < 0.7, String(format: "%.1f kHz host: 1 kHz through an 11 kHz rate at %+.2f dB", r / 1000, g))
 }
 
+// The complete Swift parameter setup + native sample loop must preserve both output channels
+// under identical sample-timed automation, even when the host does not supply 32-frame multiples.
+do {
+    let event = 17 * 512
+    let initial: [String: Double] = [
+        "ss.quality": 1, "ss.rs.on": 1, "ss.bc.on": 1, "ss.drv.on": 1,
+        "ss.rate": 16000, "ss.bits": 12, "ss.drv.drive": 4, "ss.dither": 2,
+        "ss.shape": 40, "ss.jitter": 20, "ss.drv.comp": 1, "ss.match": 1
+    ]
+    func automate(_ rate: Double, _ size: Int) -> ([Float], [Float]) {
+        run(initial, rate: rate, frames: 3 * event, block: size, change: { b, v in
+            let t = b * size
+            if t == event {
+                v[S.rate] = 3000; v[S.bits] = 4; v[S.drvDrive] = 23
+            } else if t == 2 * event {
+                v[S.rate] = 12000; v[S.bits] = 9; v[S.drvDrive] = 2
+            }
+        }) { i in
+            (tone(317, i, rate, 0.22) + tone(3159, i, rate, 0.13), tone(521, i, rate, 0.12))
+        }
+    }
+    for rate in [44_100.0, 48_000, 96_000, 192_000] {
+        let base = automate(rate, 256)
+        for size in [1, 17, 32, 512] {
+            let got = automate(rate, size)
+            line(zip(base.0, got.0).allSatisfy { $0.bitPattern == $1.bitPattern } &&
+                 zip(base.1, got.1).allSatisfy { $0.bitPattern == $1.bitPattern },
+                 "HIGH: exact stereo callback invariance at \(Int(rate)) Hz, \(size) frames vs 256 with rate/bit/drive automation")
+        }
+    }
+}
+
 // 14. CPU (one core), the best of three runs each, less the harness's own cost (every stage off,
 // which is a plain delay: what remains is the stages' work).
 func cpu(_ set: [String: Double]) -> Double {

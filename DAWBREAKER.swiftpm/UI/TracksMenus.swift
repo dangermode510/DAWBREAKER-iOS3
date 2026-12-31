@@ -62,6 +62,9 @@ struct RegionMenu: View {
             }
         }
         RegionDuplicateItem(track: track, region: region)
+        Button { session.exportMIDIClip(region.id, trackID: track.id) } label: {
+            Label("Export MIDI 2.0 Clip…", systemImage: "square.and.arrow.up")
+        }
         // Reverse MIDI: the notes play back to front inside the clip, each keeping its length
         // (Model/ClipReverse.swift); this clip, or every selected MIDI clip. Again = forwards.
         Button { session.reverseMIDIClip(regionID: region.id, trackID: track.id) } label: {

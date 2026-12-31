@@ -186,11 +186,16 @@ extension Session {
 ///     that goes away when the drop ends: it is copied out in the background into its own
 ///     temporary folder, keeping its name.
 /// Either way it is on the iPad before it is handed over (an iCloud file is brought down first).
+extension UTType {
+    /// Imported type: the Standard MIDI File 2 single-sequence format (SMF2CLIP).
+    static let dawMIDI2Clip = UTType(importedAs: "com.tabdanger.dawbreaker.midi2-clip", conformingTo: .data)
+}
+
 enum FileDrop {
     /// What a drop target that also takes outside files accepts.
     static let types: [UTType] = DragPayload.types + fileTypes
     /// MIDI first: a MIDI file is also an audio type to the system, and must come across as one.
-    static let fileTypes: [UTType] = [.midi, .audio, .fileURL]
+    static let fileTypes: [UTType] = [.dawMIDI2Clip, .midi, .audio, .fileURL]
     /// How long a dropped original's security scope stays open for the drop to use it (a
     /// referenced clip opens its own from its bookmark).
     static let inPlaceHold: TimeInterval = 120
@@ -212,7 +217,8 @@ enum FileDrop {
             guard let type = fileTypes.first(where: { p.hasItemConformingToTypeIdentifier($0.identifier) }) else { continue }
             group.enter()
             // MIDI by its own limit; anything else is checked as a sound (dropFiles sorts by kind).
-            let kind: ImportLimits.Kind = type == .midi ? .midi : .audio
+            let midi = type == .midi || type == .dawMIDI2Clip
+            let kind: ImportLimits.Kind = midi ? .midi : .audio
             let refused: (URL) -> Bool = { url in
                 guard let why = ImportLimits.refusal(url, kind: kind, checkExtension: false) else { return false }
                 FileLoading.post(why)
@@ -226,7 +232,7 @@ enum FileDrop {
                 guard (try? FileManager.default.copyItem(at: url, to: copy)) != nil else { return }
                 lock.lock(); urls.append((i, copy)); lock.unlock()
             }
-            guard type != .midi else {
+            guard !midi else {
                 _ = p.loadFileRepresentation(forTypeIdentifier: type.identifier) { url, _ in
                     defer { group.leave() }
                     if let url { copyOut(url) }

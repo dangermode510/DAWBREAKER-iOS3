@@ -70,10 +70,12 @@ struct Track: Equatable {
 struct TrackWindows: Equatable {}
 struct QuickControlPicks: Equatable {}
 enum LaneHeights { static let standard = 60.0 }
+struct TimeSignature: Equatable { var beatsPerBar = 4; var beatUnit = 4 }
 struct Project: Equatable {
     var id = UUID()
     var name = "Original original tape"
     var tempo = 120.0
+    var timeSignature = TimeSignature()
     var tracks: [Track] = []
     var buses = [Track(name: "Bus", kind: .bus)]
     var master = Track(name: "Master", kind: .master)
@@ -109,6 +111,7 @@ final class Session {
     var liveLAN: LiveLANController?
     var liveLANWindowOpen = false
     var selectedRegionID: UUID?
+    var selectedChannelID: UUID?
     let store = Store()
     let history = UndoHistory()
     let engine = Engine()
@@ -210,6 +213,55 @@ extension LiveLANController {
                                looped: false, loopLength: 0, muted: false, notes: [note])
         }
         let x = fixtureClip(0, pitch: 60), y = fixtureClip(4, pitch: 62)
+        // Host a real selected-source MIDI copy through the same public controller action.
+        let sourceSession = Session()
+        var sourceTrack = Track(name: "Source MIDI", kind: .midi)
+        sourceTrack.regions = [x.model, y.model]
+        sourceSession.project.tempo = 93
+        sourceSession.project.tracks = [sourceTrack]
+        sourceSession.selectedChannelID = sourceTrack.id
+        let source = sourceSession.project
+        let seededHost = LiveLANController(session: sourceSession)
+        sourceSession.liveLAN = seededHost
+        seededHost.host(copySelectedMIDI: true)
+        check(seededHost.role == .host && sourceSession.project.id != source.id && sourceSession.saved.contains(source),
+              "Host selected MIDI copy saves original and creates new project")
+        check(sourceSession.project.tempo == 93 && sourceSession.project.tracks.first?.regions == [x.model, y.model],
+              "Host copy retains original tempo and exact editable MIDI identifiers")
+        if let room = seededHost.roomID, let link = seededHost.link as? LiveLANLink {
+            link.onConnection(true)
+            let seededSession = Session(), seededGuest = LiveLANController(session: seededSession)
+            seededSession.liveLAN = seededGuest
+            seededGuest.role = .guest; seededGuest.expectedRoom = room
+            let guestLink = LiveLANLink()
+            seededGuest.bindLink(guestLink); guestLink.onConnection(true)
+            if let packet = link.sent.first(where: { if case .seededSnapshot = $0 { return true }; return false }) {
+                guestLink.onMessage(packet)
+                check(seededSession.project.tempo == 93 && seededSession.project.tracks.first?.regions == [x.model, y.model],
+                      "Guest receives seeded snapshot as exact editable 93 BPM local tape")
+                check(seededGuest.manifest == seededHost.manifest && seededGuest.state == seededHost.state,
+                      "Host and guest share consistent canonical identifiers and initial revision")
+            } else { check(false, "Host must transmit explicit seeded wire snapshot") }
+            seededGuest.leave()
+        } else { check(false, "Selected MIDI host creates room and link") }
+        seededHost.leave()
+        let unsupportedSession = Session()
+        sourceTrack.regions[0].notes[0].chance = 0.25
+        unsupportedSession.project.tracks = [sourceTrack]
+        unsupportedSession.selectedChannelID = sourceTrack.id
+        let unsupportedSource = unsupportedSession.project
+        let unsupportedHost = LiveLANController(session: unsupportedSession)
+        unsupportedSession.liveLAN = unsupportedHost
+        unsupportedHost.host(copySelectedMIDI: true)
+        check(unsupportedHost.role == nil && unsupportedSession.project == unsupportedSource && unsupportedSession.saved.isEmpty,
+              "Unsupported region refuses the entire source without switching or saving")
+        let meterSession = Session()
+        meterSession.project.tracks = source.tracks
+        meterSession.project.timeSignature.beatsPerBar = 3
+        meterSession.selectedChannelID = sourceTrack.id
+        let meterHost = LiveLANController(session: meterSession)
+        meterHost.host(copySelectedMIDI: true)
+        check(meterHost.role == nil && meterSession.saved.isEmpty, "Non-4/4 source is refused before project mutation")
         var editedX = x; editedX.notes[0].pitch = 64
         let manifest = LiveLANManifest()
         var authority = LiveLANAuthority(manifest: manifest)

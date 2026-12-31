@@ -86,7 +86,9 @@ enum MIDIFileLibrary {
                 guard FileLoading.makeLocal(url, ticket: LoadTicket()) == .local,
                       ImportLimits.refusal(url, kind: .midi, checkExtension: false) == nil,
                       let data = try? Data(contentsOf: url), MIDIFile.looksLikeMIDI(data) else { skipped += 1; continue }
-                let name = isMIDI(url) ? url.lastPathComponent : url.deletingPathExtension().lastPathComponent + ".mid"
+                if MIDIClipFile.matches(data), (try? MIDIClipFile.parse(data)) == nil { skipped += 1; continue }
+                let name = MIDIClipFile.matches(data) ? url.deletingPathExtension().lastPathComponent + ".midi2"
+                    : isMIDI(url) ? url.lastPathComponent : url.deletingPathExtension().lastPathComponent + ".mid"
                 let target = ImportedSounds.free(folder.appendingPathComponent(name))
                 if (try? data.write(to: target)) != nil { kept += 1 } else { skipped += 1 }
             }
@@ -145,6 +147,40 @@ extension Session {
             flash("NO NOTES IN \(name.uppercased())")
         } catch {
             flash("COULDN'T READ \(url.lastPathComponent.uppercased())")
+        }
+    }
+
+
+    /// Export the chosen region as an actual SMF2 MIDI Clip. The original project remains
+    /// untouched. Save one new file in MIDI Files and show the normal Share / Save to Files sheet.
+    func exportMIDIClip(_ id: UUID, trackID: UUID) {
+        guard let region = project.track(trackID)?.regions.first(where: { $0.id == id }), region.kind == .midi else { return }
+        guard exportURL == nil else { flash("FINISH SHARING THE CURRENT EXPORT FIRST"); return }
+        let tempo = project.tempo, signature = project.timeSignature, projectID = project.id
+        let safe = NameText.oneLine(region.name).unicodeScalars.map { scalar in
+            CharacterSet.controlCharacters.contains(scalar) || "/\\:".unicodeScalars.contains(scalar) ? "_" : String(scalar)
+        }.joined()
+        let stem = safe.unicodeScalars.prefix(40).map { String($0) }.joined().trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: ".")))
+        let fileName = (stem.isEmpty ? "MIDI Clip" : stem) + "-" + String(UUID().uuidString.prefix(8)) + ".midi2"
+        FileLoading.queue.async { [weak self] in
+            do {
+                let data = try MIDIClipFile.encode(region: region, tempo: tempo,
+                                                   numerator: signature.beatsPerBar, denominator: signature.beatUnit)
+                let url = MIDIFileLibrary.folder.appendingPathComponent(fileName)
+                try data.write(to: url, options: [.withoutOverwriting])
+                DispatchQueue.main.async {
+                    NotificationCenter.default.post(name: MIDIFileLibrary.changed, object: nil)
+                    guard let self, self.project.id == projectID else { return }
+                    if self.exportURL == nil { self.exportURL = url }
+                    self.flash("MIDI 2.0 CLIP SAVED TO LIBRARY")
+                }
+            } catch {
+                let message = error.localizedDescription
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, self.project.id == projectID else { return }
+                    self.flash(message.uppercased())
+                }
+            }
         }
     }
 
@@ -208,5 +244,52 @@ extension Session {
         } else {
             dropFiles(urls, onTrack: trackID, atBeat: snapBeat(playheadBeats), point: point, place: .headers)
         }
+    }
+}
+
+extension MIDIClipFile {
+    /// Export the visible region window with edits, loops and deterministic ratchets. Off the
+    /// render thread. Bounds are checked before expanding a long loop or any ratchet.
+    static func encode(region: Region, tempo: Double, numerator: Int, denominator: Int) throws -> Data {
+        let length = region.lengthBeats
+        guard region.kind == .midi, length.isFinite, length > 0, length <= beatLimit,
+              region.startBeats.isFinite, region.offsetBeats.isFinite, region.loopLengthBeats.isFinite else { throw ClipError.malformed }
+        let period = region.looped ? max(region.loopLengthBeats > 0 ? region.loopLengthBeats : length, Region.minimumLengthBeats) : length
+        let repeats = Int(ceil(length / period))
+        // Estimate ratchet expansion, and stop before creating potentially huge performed arrays.
+        let upper = region.notes.reduce(0) { min(eventLimit, $0 + ($1.ratchetBeats == nil ? 1 : 128)) }
+        guard upper + region.controls.count <= eventLimit / max(1, repeats) / 4 else { throw ClipError.tooLarge }
+        let sourceNotes = MidiNote.performed(region.playbackNotes)
+        var notes: [MidiNote] = [], controls: [MidiControl] = []
+        for index in 0..<repeats {
+            let base = Double(index) * period, window = min(period, length - base)
+            for n in sourceNotes where !n.isMuted {
+                let local = n.startBeats - region.offsetBeats
+                guard local >= 0, local < window else { continue }
+                let off = min(n.endBeats - region.offsetBeats, window)
+                guard off > local else { continue }
+                // Apply actual swing/region-delay timing, measured from the clip's song start.
+                let shift = region.params.delayBeats
+                let on = max(0, min(length, GrooveSwing.warp(region.startBeats + base + local,
+                                                             amount: region.swing, step: region.swingStep) + shift - region.startBeats))
+                let end = max(0, min(length, GrooveSwing.warp(region.startBeats + base + off,
+                                                              amount: region.swing, step: region.swingStep) + shift - region.startBeats))
+                guard end > on else { continue }
+                var out = n
+                out.startBeats = on; out.lengthBeats = end - on
+                notes.append(out)
+            }
+            // Keep the native controller bits intact, and the exact source boundary including
+            // a release/controller at End Of Clip; do not invent controller resets for export.
+            for c in region.controls {
+                let local = c.beat - region.offsetBeats
+                guard local >= 0, local < window || (index == repeats - 1 && local == window) else { continue }
+                var out = c
+                out.beat = max(0, min(length, base + local + region.params.delayBeats))
+                controls.append(out)
+            }
+        }
+        return try encode(notes: notes, controls: controls, lengthBeats: length, tempo: tempo,
+                          numerator: numerator, denominator: denominator)
     }
 }

@@ -66,6 +66,9 @@ struct InterchangeProject {
     var meter = 4
     var denominator = 4
     var lanes: [Lane] = []
+    // Optional validated embedded AAF PCM, keyed only by the adapter's generated WAV leaf.
+    // The native staging step copies it into the same private package as external audio.
+    var embeddedMedia: [String:Data] = [:]
     private(set) var warnings: [String: Int] = [:]
     mutating func warn(_ message: String, count: Int = 1) { if count > 0 { warnings[message, default: 0] += count } }
     var clipCount: Int { lanes.reduce(0) { $0 + $1.clips.count } }
@@ -80,6 +83,14 @@ struct InterchangeProject {
               !lanes.isEmpty, lanes.count <= 256, clipCount <= 30_000, noteCount <= 250_000,
               Set(lanes.map(\.id)).count == lanes.count, lanes.filter({ $0.kind == .master }).count <= 1 else {
             throw InterchangeFailure.limit("Project is empty or exceeds supported tempo, meter, track, clip or note limits.")
+        }
+        var embeddedBytes = 0
+        for (name, data) in embeddedMedia {
+            guard format == "AAF (audio edits)", name.hasPrefix("AAF-"), InputPath.mediaLeaf(name),
+                  !data.isEmpty, data.count <= InterchangeArchive.xmlLimit-embeddedBytes else {
+                throw InterchangeFailure.limit("Invalid or oversized AAF embedded media.")
+            }
+            embeddedBytes += data.count
         }
         let end = Double(meter * 9999)
         var automationCount = 0, warpCount = 0, controlCount = 0

@@ -2,6 +2,15 @@ name: Native MIDI 2.0 regression
 on:
   push:
     branches: [midi2-foundation]
+  pull_request:
+    paths:
+      - 'DAWBREAKER.swiftpm/Model/MIDIFile.swift'
+      - 'DAWBREAKER.swiftpm/Model/MIDI2*.swift'
+      - 'DAWBREAKER.swiftpm/Model/MidiControls.swift'
+      - 'DAWBREAKER.swiftpm/Model/Session+MIDIFileDrop.swift'
+      - 'DAWBREAKER.swiftpm/Tests/MIDIFileSelfTest.swift'
+      - 'tools/midifile/**'
+      - '.github/workflows/midi2-regression.yml'
   workflow_dispatch:
 permissions:
   contents: read

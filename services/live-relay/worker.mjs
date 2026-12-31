@@ -106,7 +106,10 @@ export class LiveRoom {
   async schedule(now,s){
     const due = [s?.expiry??(now+ms.auth),...this.peers().map(({a})=>!a.authed?a.deadline:
       Math.min(a.last+ms.idle,a.role==="guest"&&!a.promoted?a.deadline:Number.MAX_SAFE_INTEGER))];
-    await this.ctx.storage.setAlarm(Math.max(now+100, Math.min(...due)));
+    // A previously scheduled earlier alarm is safe: it reevaluates current peer deadlines.
+    // Avoid a durable write for every forwarded MIDI edit, transport or keepalive packet.
+    const next=Math.max(now+100,Math.min(...due)), prior=await this.ctx.storage.getAlarm();
+    if(prior===null || prior<=now || next<prior) await this.ctx.storage.setAlarm(next);
   }
   async fetch(req) {
     const role=new URL(req.url).pathname.slice(1);

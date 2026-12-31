@@ -1,4 +1,4 @@
-name: DAWBREAKER desktop native core smoke
+name: DAWBREAKER desktop native audio host
 on:
   push:
     branches: [feature/desktop-foundation]
@@ -23,9 +23,17 @@ jobs:
           persist-credentials: false
       - name: Configure Clang (Unix)
         if: runner.os != 'Windows'
-        run: cmake -S desktop -B build/desktop -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=Release
+        run: cmake -S desktop -B build/desktop -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=Release -DDAW_DESKTOP_PLAYER=ON
       - name: Configure ClangCL (Windows)
         if: runner.os == 'Windows'
-        run: cmake -S desktop -B build/desktop -T ClangCL
+        run: cmake -S desktop -B build/desktop -T ClangCL -DDAW_DESKTOP_PLAYER=ON
       - run: cmake --build build/desktop --config Release --parallel 2
       - run: ctest --test-dir build/desktop -C Release --output-on-failure
+      - name: Package unsigned developer console
+        run: cmake --install build/desktop --config Release --prefix build/desktop-preview
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: dawbreaker-desktop-console-${{ matrix.os }}
+          path: build/desktop-preview/
+          if-no-files-found: error
+          retention-days: 7

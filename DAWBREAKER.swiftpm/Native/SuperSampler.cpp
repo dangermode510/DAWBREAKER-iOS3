@@ -344,8 +344,14 @@ extern "C" void daw_ss_run(DAWSuperSampler *s, float *__restrict left, float *__
     float pin = 0, pout = 0;
     long i = 0;
     while (i < n) {
-        const long len = n - i < 32 ? n - i : 32;
-        controlTick(e, len);
+        // A real sample-clock cadence survives callback boundaries. Otherwise a
+        // short callback advances the smoothed settings and gain detector at an
+        // entirely different rate from a long one.
+        if (e.controlFramesRemaining == 0) {
+            controlTick(e, 32);
+            e.controlFramesRemaining = 32;
+        }
+        const long len = n - i < e.controlFramesRemaining ? n - i : e.controlFramesRemaining;
         for (long j = i; j < i + len; ++j) {
             const float g = next(e.inGain);
             float xl = left[j] * g, xr = right[j] * g;
@@ -430,6 +436,7 @@ extern "C" void daw_ss_run(DAWSuperSampler *s, float *__restrict left, float *__
             pout = smax(pout, smax(fabsf(left[j]), fabsf(right[j])));
         }
         i += len;
+        e.controlFramesRemaining -= len;
     }
     e.peakIn = pin; e.peakOut = pout;
 }

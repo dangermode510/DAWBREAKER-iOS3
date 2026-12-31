@@ -63,7 +63,7 @@ extension Session {
               !waitsForExport("LIVE"), !takeInProgress else { return nil }
         let name = ProjectRename.firstFree("DAWBREAKER LIVE", takenStems: store.projectStems())
         var p = Project.new(name: name)
-        p.tempo = LiveLANRules.tempo
+        p.tempo = manifest.tempo
         var track = Track(name: "LIVE MIDI", kind: .midi)
         track.id = manifest.track
         // A nil MS26 state inherits the device's last-used mono/poly preference. Use the same
@@ -204,12 +204,35 @@ final class LiveLANController: ObservableObject {
         }
     }
 
-    func hostInternet(access: String) {
+    private func hostSeed(copySelectedMIDI: Bool) -> LiveLANAuthority? {
+        var manifest = LiveLANManifest()
+        if !copySelectedMIDI { return LiveLANAuthority(manifest: manifest) }
+        guard let session, let id = session.selectedChannelID,
+              let track = session.project.tracks.first(where: { $0.id == id }),
+              track.kind == .midi, !track.regions.isEmpty else {
+            status = "Select a MIDI track containing clips before hosting a copy."; return nil
+        }
+        guard session.project.timeSignature == TimeSignature() else {
+            status = "LIVE MIDI copies currently support 4/4 projects only."; return nil
+        }
+        // Conversion is all or nothing. Advanced region fields are not silently discarded.
+        let clips = track.regions.compactMap { LiveLANClip($0) }
+        manifest.seedTempo = session.project.tempo
+        guard clips.count == track.regions.count,
+              let authority = LiveLANAuthority(manifest: manifest, seed: clips) else {
+            status = "This MIDI selection exceeds LIVE limits or contains unsupported region data. Your original tape is unchanged."
+            return nil
+        }
+        return authority
+    }
+
+    func hostInternet(access: String, copySelectedMIDI: Bool = false) {
         guard role == nil, let endpoint = LiveInternetLink.configuredEndpoint,
               let session, !session.takeInProgress, !session.waitsForExport("LIVE") else {
             status = "Internet relay is unavailable or recording/rendering is active."; return
         }
-        let manifest = LiveLANManifest(), authority = LiveLANAuthority(manifest: manifest)
+        guard let authority = hostSeed(copySelectedMIDI: copySelectedMIDI) else { return }
+        let manifest = authority.manifest
         guard let (next, invite) = LiveInternetLink.makeHost(endpoint: endpoint, room: manifest.room, access: access) else {
             status = "Enter the operator's private host access credential."; return
         }
@@ -248,12 +271,12 @@ final class LiveLANController: ObservableObject {
         next.connect()
     }
 
-    func host() {
+    func host(copySelectedMIDI: Bool = false) {
         guard role == nil, let session, !session.takeInProgress, !session.waitsForExport("LIVE") else {
             status = "Stop recording or rendering before starting LIVE."; return
         }
-        let manifest = LiveLANManifest()
-        let authority = LiveLANAuthority(manifest: manifest)
+        guard let authority = hostSeed(copySelectedMIDI: copySelectedMIDI) else { return }
+        let manifest = authority.manifest
         guard startProof(manifest, authority.state) else { return }
         self.authority = authority
         self.manifest = manifest
@@ -570,8 +593,14 @@ final class LiveLANController: ObservableObject {
         let packet: LiveLANWire
         if internet {
             let id = UUID(); syncID = id; syncRevision = state.revision; syncWatermark = watermark
-            packet = .internetSnapshot(manifest: manifest, state: state, guestWatermark: watermark, syncID: id, reason: reason)
-        } else { packet = .snapshot(manifest: manifest, state: state, guestWatermark: watermark, reason: reason) }
+            packet = manifest.seedTempo == nil
+                ? .internetSnapshot(manifest: manifest, state: state, guestWatermark: watermark, syncID: id, reason: reason)
+                : .internetSeededSnapshot(manifest: manifest, state: state, guestWatermark: watermark, syncID: id, reason: reason)
+        } else {
+            packet = manifest.seedTempo == nil
+                ? .snapshot(manifest: manifest, state: state, guestWatermark: watermark, reason: reason)
+                : .seededSnapshot(manifest: manifest, state: state, guestWatermark: watermark, reason: reason)
+        }
         if link?.send(packet) != true { leave(reason: "Could not send LIVE snapshot; local tape was kept.") }
     }
 
@@ -700,16 +729,16 @@ final class LiveLANController: ObservableObject {
             status = timingDegraded ? "Connected · timing degraded; shared Play paused." : "Connected · Internet · shared MIDI, TRIM and transport."
             scheduleRefresh()
         case .internetSnapshot(let manifest, let state, let watermark, let id, let reason):
-            guard internet, role == .guest, manifest.room == expectedRoom, manifest.valid,state.valid,
-                  self.manifest == nil || self.manifest == manifest, watermark <= sequence,
-                  state.revision >= self.state.revision, watermark >= acceptedGuestWatermark else { return }
-            syncID = id; syncRevision = state.revision; syncWatermark = watermark
-            // Every Internet snapshot challenge starts a new actual four-sample series.
-            // Cached clock quality cannot renew host/guest lastSync through repeated resyncs.
-            measuredClock = nil; measurementSyncID = nil; pingSent = nil; pingRemaining = 0
-            receiveSnapshot(manifest: manifest, state: state, watermark: watermark, reason: reason)
+            guard manifest.seedTempo == nil else { return }
+            receiveInternetSnapshot(manifest, state, watermark, id, reason)
+        case .internetSeededSnapshot(let manifest, let state, let watermark, let id, let reason):
+            guard manifest.seedTempo != nil else { return }
+            receiveInternetSnapshot(manifest, state, watermark, id, reason)
         case .snapshot(let manifest, let state, let watermark, let reason):
-            guard !internet else { return }
+            guard !internet, manifest.seedTempo == nil else { return }
+            receiveSnapshot(manifest: manifest, state: state, watermark: watermark, reason: reason)
+        case .seededSnapshot(let manifest, let state, let watermark, let reason):
+            guard !internet, manifest.seedTempo != nil else { return }
             receiveSnapshot(manifest: manifest, state: state, watermark: watermark, reason: reason)
         case .event(let event):
             guard role == .guest, let manifest, !internet || ready else { return }
@@ -750,6 +779,17 @@ final class LiveLANController: ObservableObject {
                 leave(reason: "Clock synchronization failed. Retry the room on the same Wi-Fi.")
             }
         }
+    }
+
+    private func receiveInternetSnapshot(_ manifest: LiveLANManifest, _ state: LiveLANState,
+                                         _ watermark: UInt64, _ id: UUID, _ reason: String?) {
+        guard internet, role == .guest, manifest.room == expectedRoom, manifest.valid, state.valid,
+              self.manifest == nil || self.manifest == manifest, watermark <= sequence,
+              state.revision >= self.state.revision, watermark >= acceptedGuestWatermark else { return }
+        syncID = id; syncRevision = state.revision; syncWatermark = watermark
+        // Each snapshot challenge starts a new actual four-sample clock measurement.
+        measuredClock = nil; measurementSyncID = nil; pingSent = nil; pingRemaining = 0
+        receiveSnapshot(manifest: manifest, state: state, watermark: watermark, reason: reason)
     }
 
     private func receiveSnapshot(manifest: LiveLANManifest, state: LiveLANState, watermark: UInt64, reason: String?) {
@@ -992,7 +1032,7 @@ final class LiveLANController: ObservableObject {
             self.applying = true
             defer { self.applying = false }
             let hostTime = self.role == .host ? self.now : self.now + (self.clock.offset ?? 0)
-            let beat = transport.position(atHostTime: hostTime)
+            let beat = transport.position(atHostTime: hostTime, tempo: self.manifest?.tempo ?? LiveLANRules.tempo)
             if transport.playing && beat < LiveLANRules.maxBeats && (!self.internet || !self.connected || self.bothReady) {
                 session.play(fromBeat: beat)
             } else {

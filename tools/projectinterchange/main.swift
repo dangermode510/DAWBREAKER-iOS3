@@ -41,6 +41,40 @@ do {
         check(fl.bpm==142.5 && c.beat==1 && c.duration==2 && c.offset==0, "FL \(width) playlist timing")
         check(n.pitch==64 && near(n.beat,0.25) && near(n.duration,0.5) && n.velocity==100 && n.channel==3, "FL \(width) note record")
     }
+    let aaf = try AAFInterchange.parse(bytes("aaf-linked.aaf"), name:"Linked")
+    check(aaf.lanes.count==1 && aaf.bpm==120 && aaf.embeddedMedia.isEmpty, "AAF v3 linked audio arrangement")
+    let ac = aaf.lanes[0].clips
+    check(ac.count==2 && ac[0].media=="tone.wav" && ac[1].media=="tone.wav", "AAF explicit UMID/slot/locator chain")
+    check(near(ac[0].beat,0.02) && near(ac[1].beat,0.09), "AAF filler gaps and timeline placement")
+    check(ac[0].sourceFrameOffset==240 && ac[0].sourceFrameLength==960 && ac[1].sourceFrameOffset==1440 && ac[1].sourceFrameLength==480, "AAF exact source sample offsets and lengths")
+    check(ac[0].fileRate==48000 && ac[0].fileChannels==1 && near(ac[0].duration,0.04), "AAF source PCM metadata")
+    let embedded = try AAFInterchange.parse(bytes("aaf-embedded.aaf"),name:"Embedded")
+    check(embedded.lanes.count==1 && embedded.embeddedMedia.count==1 &&
+        embedded.warnings.keys.contains(where: {$0.contains("entire track skipped")}), "AAF v4 embedded audio and unsupported slot disclosure")
+    let ec=embedded.lanes[0].clips
+    check(ec.count==2 && ec[0].fileRate==44100 && ec[0].fileChannels==2 && ec[0].sourceFrameOffset==220 &&
+        ec[1].sourceFrameOffset==1323 && ec[0].sourceFrameLength==882 && ec[1].sourceFrameLength==441, "AAF stereo 24-bit sample trims")
+    check(near(ec[0].beat,0.02) && near(ec[1].beat,Double(1984)/44100*2), "AAF fractional beat timing from sample positions")
+    if let ref=ec[0].media, let audio=embedded.embeddedMedia[ref] {
+        var expected=Data()
+        for frame in 0..<4410 { for ch in 0..<2 {
+            let v=(frame%257-128)*(17+ch)
+            expected.append(UInt8(truncatingIfNeeded:v)); expected.append(UInt8(truncatingIfNeeded:v>>8)); expected.append(UInt8(truncatingIfNeeded:v>>16))
+        } }
+        check(audio.count==44+expected.count && audio.prefix(4)==Data("RIFF".utf8) &&
+            audio.dropFirst(8).prefix(4)==Data("WAVE".utf8) && audio.dropFirst(44)==expected, "AAF embedded PCM exact copy")
+    } else { check(false,"AAF embedded media reference must resolve") }
+    for malformed in ["aaf-truncated.aaf","aaf-fat-cycle.aaf","aaf-fat-overflow.aaf"] {
+        rejects("reject "+malformed) { _=try AAFInterchange.parse(bytes(malformed),name:"malformed") }
+    }
+    rejects("AAF cancellation") { _=try AAFInterchange.parse(bytes("aaf-linked.aaf"),name:"cancelled",cancelled:{true}) }
+    check(AAFInterchange.localLeaf("file:///External/Folder/My%20Audio.wav")=="My Audio.wav" &&
+          AAFInterchange.localLeaf("C:\\Collection\\tone.wav")=="tone.wav", "AAF filename-only locator handling")
+    for locator in ["https://example.com/private.wav","file://example.com/private.wav",
+                    "file:///folder/../private.wav","file:///folder/%2e%2e/private.wav","file:///folder/a.wav?x=1",
+                    "ftp:file.wav","file:///folder/.secret.wav","file:///folder/not-audio.png"] {
+        check(AAFInterchange.localLeaf(locator)==nil,"AAF reject locator "+locator)
+    }
     let pt = try ProToolsInterchange.parse(bytes("good.ptx"),name:"PT")
     check(pt.lanes.count==2 && pt.bpm==120 && pt.lanes[0].clips.count==1, "PT sample positions and interleaved stereo deduplicated")
     let pta=pt.lanes[0].clips[0]

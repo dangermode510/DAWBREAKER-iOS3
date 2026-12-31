@@ -52,7 +52,10 @@ grep -q ".midiFileDropChoice(.space)" "$app/UI/TracksAreaView.swift" || fail "th
 grep -q "midiFileDropChoice(.headers)" "$app/UI/TracksAreaView.swift" || fail "the headers don't show the tempo choice"
 grep -q "itemProviders(for: FileDrop.types)" "$app/UI/TracksAreaView.swift" || fail "header drops ask only for Library text"
 grep -q "typealias BeatFileDrop = FileDrop" "$app/Editors/BeatSequencerView.swift" || fail "the Step Sequencer no longer shares the outside-file drop"
-grep -q "onDrop(of: \[.midi, .fileURL\]" "$app/UI/EffectBrowserView.swift" || fail "the Library doesn't keep dropped MIDI files"
+grep -q "onDrop(of: \[.midi, .dawMIDI2Clip, .fileURL\]" "$app/UI/EffectBrowserView.swift" || fail "the Library doesn't keep dropped MIDI files"
+grep -q 'allowedContentTypes: \[.midi, .dawMIDI2Clip\]' "$app/UI/LibraryPages.swift" || fail "the Library picker does not accept SMF2 clip files"
+grep -q "dawMIDI2Clip" "$app/UI/DragPayload.swift" || fail "arrangement file drops omit native clips"
+grep -q "session.exportMIDIClip(region.id, trackID: track.id)" "$app/UI/TracksMenus.swift" || fail "MIDI clip export is unreachable"
 grep -q "MIDIFilesPage()" "$app/UI/EffectBrowserView.swift" || fail "Library › MIDI Files page is missing"
 grep -q 'case .midiFile(let url):' "$app/Model/LibrarySearch.swift" || fail "Library › MIDI Files items don't drag"
 for c in importTempo matchProject; do grep -q "row(.$c" "$app/UI/MIDIFileDropChoiceView.swift" || fail "the pop-up lost $c"; done

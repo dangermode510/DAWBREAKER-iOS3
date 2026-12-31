@@ -53,3 +53,41 @@ Strict phase machine with exact canonical transcript: fixed domain/version, cano
 - `sh tools/livelan/check.sh` checks actual controller and nearby regressions. `sh tools/liveinternet/check.sh` executes native CryptoKit on Apple or pinned Swift Crypto on Linux, including independent transcript/HKDF/AES-GCM vector, actual two peer phase machine over mock sockets, wrong credentials/replay/approval/peer confirmation and reconnect. No Swift Crypto dependency in the shipped app.
 - Operator: Cloudflare Workers Free account, supported Wrangler CLI. In `services/live-relay`, use `npx wrangler dev` only for local testing with ephemeral development credentials (not production). Generate independent 32-byte secrets using OS CSPRNG, encode unpadded base64url; set `LIVE_HOST_ACCESS` and `LIVE_ADMISSION_PEPPER` via Wrangler secret manager, not a file or command argument. Never send them to the guest or paste into repo/issue. Deploy only with explicit authorization under Free plan. Verify quota limits and no paid upgrade. Check Worker/DO alarms, hibernation, quota behavior and two independent networks before release; relay is deliberately configured without observability content logging. Worker endpoint `wss://<deployed-worker-host>` configured using CI build environment `DAWBREAKER_LIVE_RELAY_URL=wss://<deployed-worker-host>` (Xcode generator injects optional `LiveInternetRelayURL` into app Info dictionary), identical on both devices. No endpoint defaults shipped; absent means Internet unavailable; nearby works. Operator enters host access via SecureField each fresh session; guest receives only private invite. Keep host access separately.
 - Rollback: remove build's optional endpoint/disable route, stop proof sessions and undeploy the Worker only with authorization; preserve local DAWBREAKER tapes. Rotate operator credential if leaked, end all active rooms/reset relay on compromise. No third-party account created, Worker deployed, secrets generated for production, paid plan, or TestFlight upload by this change.
+
+
+## Selected MIDI copy milestone
+
+Both Nearby and Internet host actions now offer **Host selected MIDI copy**. Choose
+one MIDI track with ordinary editable MIDI regions (at most 128 clips, 4,096 notes,
+512 beats in a 4/4 project). The original source project is saved first, then a
+separate tape keeps the region and note IDs and the source tempo. The target uses
+the fixed deterministic stock synth and TRIM; original instrument, audio, mixer
+routing, automation, tuning and other project settings are not copied. Non-4/4,
+unsupported advanced region data or oversized payloads are refused before switching
+projects. The secure existing invite/approval and host revision/undo mechanisms are
+unchanged. Seeded snapshots use distinct wire cases, so an older peer cannot silently
+interpret a seeded song at its old fixed tempo; both devices should install the
+same build.
+
+This is not a whole-project or multitrack-sharing feature. Audio assets and project
+media remain local; real-time audio streaming, transport accuracy on actual iPads,
+and physical cross-Wi-Fi validation remain separate milestones.
+
+### Cost and deployment gates for a limited launch
+- Keep the relay unconfigured in public production builds until it is provisioned and
+  cross-network native testing is complete. No secrets belong in the repository or app.
+- The current relay has explicit admission, concurrency (16 active room IDs),
+  per-IP starts, upgrade, idle/expiry, frame size/rate and slow-reader gates. Its
+  shared operator host access credential is a private **pilot** gate, not a subscriber
+  entitlement. Never publish that credential to App Store customers.
+- Ordinary traffic now retains earlier scheduled deadlines rather than rewriting a
+  durable alarm for every frame, so alarm writes do not scale with musical edits.
+  Actual billing depends on measured request/compute/storage usage and provider terms.
+- Before paid launch, use a verified first-party host identity and server-validated
+  StoreKit subscriber entitlement, issue short-lived scoped host tokens, enforce
+  per-subscriber room/hour and byte budgets server-side, revoke access on expiration,
+  and add budget monitoring. Guests may join only valid, host-approved invitations.
+  None of these subscriber gates are claimed as built or deployed.
+- No paid account, Worker deployment, relay URL, credential, or actual subscription
+  product has been created as part of this source change. Start with a private pilot
+  measured against the proposed $100 budget before increasing the 16-room cap.

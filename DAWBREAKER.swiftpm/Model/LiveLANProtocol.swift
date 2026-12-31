@@ -67,8 +67,8 @@ struct LiveLANTransport: Codable, Equatable {
     /// The host's monotonic uptime, never the device's wall clock.
     var hostTime: Double
     var valid: Bool { LiveLANRules.beat(beat) && hostTime.isFinite && hostTime >= 0 }
-    func position(atHostTime time: Double) -> Double {
-        min(LiveLANRules.maxBeats, beat + (playing ? max(0, time - hostTime) * LiveLANRules.tempo / 60 : 0))
+    func position(atHostTime time: Double, tempo: Double = LiveLANRules.tempo) -> Double {
+        min(LiveLANRules.maxBeats, beat + (playing ? max(0, time - hostTime) * tempo / 60 : 0))
     }
 }
 
@@ -77,7 +77,11 @@ struct LiveLANManifest: Codable, Equatable {
     var track = UUID()
     var instrument = UUID()
     var trim = UUID()
-    var valid: Bool { Set([room, track, instrument, trim]).count == 4 }
+    // nil identifies the original empty-tape protocol; a copied tape uses an explicit tempo.
+    var seedTempo: Double? = nil
+    var tempo: Double { seedTempo ?? LiveLANRules.tempo }
+    var valid: Bool { Set([room, track, instrument, trim]).count == 4
+        && tempo.isFinite && (20...400).contains(tempo) }
 }
 
 enum LiveLANAuthor: String, Codable, Hashable { case host, guest }
@@ -134,6 +138,9 @@ struct LiveLANEvent: Codable, Equatable {
 
 enum LiveLANWire: Codable, Equatable {
     case snapshot(manifest: LiveLANManifest, state: LiveLANState, guestWatermark: UInt64, reason: String?)
+    // Separate cases force older peers to reject rather than silently hear 120 BPM.
+    case seededSnapshot(manifest: LiveLANManifest, state: LiveLANState, guestWatermark: UInt64, reason: String?)
+    case internetSeededSnapshot(manifest: LiveLANManifest, state: LiveLANState, guestWatermark: UInt64, syncID: UUID, reason: String?)
     case ready(UUID)
     case internetSnapshot(manifest: LiveLANManifest, state: LiveLANState, guestWatermark: UInt64, syncID: UUID, reason: String?)
     case syncReady(room: UUID, revision: UInt64, watermark: UInt64, syncID: UUID, maxRTT: Double, jitter: Double, qualityValid: Bool)
@@ -225,6 +232,15 @@ struct LiveLANAuthority {
     private var watermarks: [LiveLANAuthor: UInt64] = [:]
 
     init(manifest: LiveLANManifest) { self.manifest = manifest }
+    init?(manifest: LiveLANManifest, seed: [LiveLANClip]) {
+        guard manifest.valid, manifest.seedTempo != nil, !seed.isEmpty,
+              LiveLANRules.validClips(seed) else { return nil }
+        self.manifest = manifest
+        self.state.clips = seed.sorted { a, b in a.start == b.start ? a.id.uuidString < b.id.uuidString : a.start < b.start }
+        // Stay within the real encoded wire budget before opening a new local project.
+        guard LiveLANCodec.encode(.internetSeededSnapshot(manifest: manifest, state: state,
+                    guestWatermark: 0, syncID: UUID(), reason: nil)) != nil else { return nil }
+    }
     var guestWatermark: UInt64 { watermarks[.guest] ?? 0 }
 
     enum Outcome: Equatable {

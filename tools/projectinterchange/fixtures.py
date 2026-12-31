@@ -163,3 +163,21 @@ history=logicobj("Song")+mseq(4,"Old",0,1,0)+evseq(4,lplace(34560+20*960,50,seq=
 (p/"bad.logicdata").write_bytes(logicobj("Song")+logicobj("MSeq",4,payload=bytes(40))+evseq(4,lplace(34560,50,seq=30)))
 (p/"meta.plist").write_bytes(plistlib.dumps({"BeatsPerMinute":128.0,"SongSignatureNumerator":4,"SongSignatureDenominator":4,"SampleRate":44100.0}))
 (p/"bad.plist").write_bytes(b"""<?xml version="1.0"?><!DOCTYPE plist [<!ENTITY x SYSTEM "file:///etc/passwd">]><plist version="1.0"><dict><key>x</key><string>&x;</string></dict></plist>""")
+
+# Genuine AAF structured-storage files generated independently by pyaaf2, not
+# hand-assembled layout guesses. Test fixture bytes only; no dependency at runtime.
+for aaf_name in ("aaf-linked", "aaf-embedded"):
+    raw = gzip.decompress((pathlib.Path(__file__).resolve().parent / (aaf_name+".aaf.gz")).read_bytes())
+    (p / (aaf_name+".aaf")).write_bytes(raw)
+    if aaf_name == "aaf-linked":
+        # FAT cycle at the first directory-sector link; not an arbitrary corrupt fixture.
+        cyclic = bytearray(raw)
+        sector = 1 << struct.unpack_from("<H", cyclic, 30)[0]
+        first_dir = struct.unpack_from("<I", cyclic, 48)[0]
+        fanout = sector // 4
+        first_fat = struct.unpack_from("<I", cyclic, 76+4*(first_dir//fanout))[0]
+        struct.pack_into("<I", cyclic, (first_fat+1)*sector+4*(first_dir%fanout), first_dir)
+        (p / "aaf-fat-cycle.aaf").write_bytes(cyclic)
+        (p / "aaf-truncated.aaf").write_bytes(raw[:-1])
+        bad = bytearray(raw); struct.pack_into("<I", bad, 44, 0xffffffff)
+        (p / "aaf-fat-overflow.aaf").write_bytes(bad)
