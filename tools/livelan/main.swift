@@ -14,6 +14,20 @@ let clip = LiveLANClip(id: UUID(), name: "Test note", start: 0, length: 4, offse
 let other = LiveLANClip(id: UUID(), name: "Other note", start: 4, length: 4, offset: 0,
                         looped: false, loopLength: 0, muted: false, notes: [note])
 check(manifest.valid && clip.valid && guest.valid, "Valid initial proof")
+var seedManifest = LiveLANManifest()
+seedManifest.seedTempo = 93
+if let seeded = LiveLANAuthority(manifest: seedManifest, seed: [other, clip]) {
+    check(seeded.state.valid && seeded.state.revision == 0 && seeded.state.clips == [clip, other], "Seed authority preserves sorted clips and initial revision")
+    let seededWire = LiveLANWire.internetSeededSnapshot(manifest: seedManifest, state: seeded.state, guestWatermark: 0, syncID: UUID(), reason: nil)
+    check(LiveLANCodec.encode(seededWire).flatMap(LiveLANCodec.decode) == seededWire, "Seeded Internet wire round-trips")
+} else { check(false, "Valid source seed establishes authority") }
+check(LiveLANAuthority(manifest: seedManifest, seed: [clip, clip]) == nil, "Duplicate seeds cannot open a room")
+check(LiveLANAuthority(manifest: seedManifest, seed: []) == nil, "Empty selected MIDI seed rejected")
+check(LiveLANAuthority(manifest: manifest, seed: [clip]) == nil, "Legacy manifest refuses seeded authority")
+seedManifest.seedTempo = 0
+check(!seedManifest.valid && LiveLANAuthority(manifest: seedManifest, seed: [clip]) == nil, "Invalid source tempo refused")
+let seedTransport = LiveLANTransport(playing: true, beat: 0, hostTime: 100)
+check(abs(seedTransport.position(atHostTime: 102, tempo: 93) - 3.1) < 1e-9, "Shared playback advances at copied project tempo")
 let nativeOn = UMPVoice(word0: 0x41933c01, word1: 0x8123abcd)!
 let nativeOff = nativeOn.noteOff(velocity: 0x3456)
 var nativeModel = note.model
