@@ -797,7 +797,8 @@ struct ProjectsView: View {
 
     private func reload() {
         summaries = session.store.listProjects().compactMap { url in
-            guard let p = try? session.store.load(url) else { return nil }
+            guard let preview = deck.tapePreview(url) else { return nil }
+            let p = preview.project
             return ProjectSummary(url: url, name: p.name, tempo: p.tempo, keyLabel: p.key.label,
                                   trackCount: p.tracks.count, modified: session.store.modifiedDate(url))
         }
@@ -812,8 +813,10 @@ struct ProjectsView: View {
     /// Open / double-tap: that song in the arrangement, the only place it loads (waits for a
     /// dub still rendering).
     private func open(_ url: URL) {
+        guard !deck.packing else { deck.say("WAIT FOR THE PROJECT PACKAGE TO FINISH"); return }
         load(url)
-        guard deck.projectURL != nil, !deck.packing else { deck.say("WAIT FOR THE PROJECT PACKAGE TO FINISH"); return }
+        // Allow explicit Open to reach the version-recovery path even if the primary
+        // became unreadable after the tape list was populated.
         deck.openSong(url) { isPresented = false }
     }
 
