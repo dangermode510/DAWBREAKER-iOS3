@@ -191,6 +191,7 @@ import Foundation
         s.edit("Cycle back") { $0.transport = keptTransport; $0.transport.loopEnabled = false }
         s.editorOpen = false
         s.openSequencerWindow(main.id)
+        recordIntoArrangement(s, main: main.id, kickID: kickID, snareID: snareID, check: check)
         handOff(s, main: main.id, kickID: kickID, snareID: snareID, check: check)
         s.openSequencerWindow(main.id)
 
@@ -644,6 +645,125 @@ import Foundation
         }
         s.closeSequencerWindow()
         s.edit("Back") { $0 = before }
+    }
+
+    /// The real Session operation: window Record and transport Record use the same capture,
+    /// overlap choices are inert until accepted, and both edits are atomic and undoable.
+    private static func recordIntoArrangement(_ s: Session, main: UUID, kickID: UUID, snareID: UUID,
+                                               check: (Bool, String) -> Void) {
+        let restore = s.project
+        let oldSelection = s.selectedChannelID
+        defer {
+            s.cancelSequencerRecording()
+            s.edit("Record-test restore") { $0 = restore }
+            s.select(oldSelection)
+            s.editorOpen = false
+            s.openSequencerWindow(main)
+        }
+        let settings = s.project.track(main)?.sequencer
+        guard let settings else { check(false, "R SEQ RECORD: sequencer missing"); return }
+        // A nonzero playhead, with Cycle disabled and an old cycle still saved.
+        s.edit("Record-test setup") { p in
+            p.transport.loopEnabled = false
+            p.transport.loopStartBeats = 0; p.transport.loopEndBeats = 4
+        }
+        let originalSteps = s.project.track(kickID)?.seqLane?.pattern
+        s.recordSequencerPatterns(mainID: main, playhead: 13.5)
+        let first = s.project.track(kickID)?.regions.last
+        check(first?.startBeats == 12 && first?.lengthBeats == settings.patternLengthBeats
+              && first?.looped == true && s.project.track(kickID)?.seqLane?.pattern == originalSteps,
+              "R SEQ RECORD: capture at the playhead's bar must make an independent looping clip without altering the steps")
+        guard let first else { return }
+        s.undo()
+        check(s.project.track(kickID)?.regions.allSatisfy { $0.id != first.id } == true,
+              "R SEQ RECORD: one Undo removes the capture")
+        s.redo()
+        check(s.project.track(kickID)?.region(first.id) == first,
+              "R SEQ RECORD: Redo restores the identical capture")
+
+        // A real occupied cycle, longer clip on both sides, and another occupied lane
+        // past its end. Both action choices must be offered without modifying anything.
+        s.edit("Record-test collision setup") { p in
+            p.transport.loopEnabled = true
+            p.transport.loopStartBeats = 8; p.transport.loopEndBeats = 12
+            p.update(kickID) { t in
+                var old = Region(kind: .midi, name: "Existing", startBeats: 4, lengthBeats: 12,
+                                 notes: [MidiNote(pitch: 60, startBeats: 1, lengthBeats: 0.5)])
+                old.offsetBeats = 2
+                t.regions = [old]
+                t.seqLane?.clipIDs = [old.id]
+            }
+            p.update(snareID) { t in
+                t.seqLane?.pattern = [MidiNote(pitch: 60, startBeats: 0, lengthBeats: 0.25)]
+                t.seqLane?.soundOff = false
+                t.regions = [Region(kind: .midi, name: "Other lane", startBeats: 16, lengthBeats: 8)]
+            }
+        }
+        let collision = s.project
+        guard let original = s.project.track(kickID)?.regions.first else {
+            check(false, "R SEQ RECORD: collision fixture needs a kick clip"); return
+        }
+        s.recordSequencerFromWindow(mainID: main)
+        guard let next = s.sequencerRecordOffer else {
+            check(false, "R SEQ RECORD: window Record must offer a collision choice, not arm a MIDI lane"); return
+        }
+        check(s.project == collision && next.overlapCount == 1 && next.nextFree?.start == 24,
+              "R SEQ RECORD: overlap must not modify the project, and a common next free range must check both lanes")
+        s.cancelSequencerRecording()
+        check(s.project == collision && s.sequencerRecordOffer == nil,
+              "R SEQ RECORD: Cancel must not create an edit")
+        // Global Record dispatch follows the user's selected sequencer or one of its lanes.
+        s.select(main)
+        s.recordButton()
+        guard let offer = s.sequencerRecordOffer else {
+            check(false, "R SEQ RECORD: transport Record must offer the same range choice"); return
+        }
+        s.finishSequencerRecording(offer, choice: .replaceRange)
+        let regions = s.project.track(kickID)?.sortedRegions ?? []
+        check(regions.map(\.startBeats) == [4, 8, 12] && regions.map(\.lengthBeats) == [4, 4, 4]
+              && regions.first?.id == original.id && regions.last?.offsetBeats == 10
+              && regions.last?.notes == original.notes
+              && s.project.track(kickID)?.seqLane?.pattern == originalSteps
+              && s.project.track(snareID)?.regions.count == 2,
+              "R SEQ RECORD: Replace Range must keep both original outside pieces, source timing and all other lane clips")
+        let replaced = s.project
+        s.undo()
+        check(s.project.track(kickID)?.regions == collision.track(kickID)?.regions
+              && s.project.track(snareID)?.regions == collision.track(snareID)?.regions,
+              "R SEQ RECORD: one Undo restores both lanes after replacing")
+        s.redo()
+        check(s.project.track(kickID)?.regions == replaced.track(kickID)?.regions,
+              "R SEQ RECORD: Redo restores both outside pieces and the new clip")
+        s.undo()
+        s.recordSequencerPatterns(mainID: main)
+        guard let free = s.sequencerRecordOffer else {
+            check(false, "R SEQ RECORD: restored collision must still ask"); return
+        }
+        s.finishSequencerRecording(free, choice: .nextFreeRange)
+        check(s.project.track(kickID)?.regions.map(\.startBeats) == [4, 24]
+              && s.project.track(snareID)?.regions.map(\.startBeats) == [16, 24]
+              && s.project.track(kickID)?.region(original.id) == original,
+              "R SEQ RECORD: Next Free Range moves the entire pattern together, leaving prior clips untouched")
+        s.undo()
+        s.recordSequencerPatterns(mainID: main)
+        if let stale = s.sequencerRecordOffer {
+            s.edit("Concurrent layout edit") { $0.transport.loopEndBeats = 16 }
+            let newer = s.project
+            s.finishSequencerRecording(stale, choice: .replaceRange)
+            check(s.project == newer, "R SEQ RECORD: stale approval must never overwrite subsequent edits")
+        } else { check(false, "R SEQ RECORD: stale-confirmation fixture must have an offer") }
+
+        // Retaining a loop's outside pieces must keep original source phase and the exact
+        // replacement boundary even when the remainder is less than an interactive trim.
+        let loop = Region(kind: .midi, name: "Repeat", startBeats: 0, lengthBeats: 16,
+                          looped: true, loopLengthBeats: 4,
+                          notes: [MidiNote(pitch: 60, startBeats: 2, lengthBeats: 0.25)])
+        let keep = loop.outsideSequencerRecordSpan(from: 0.125, to: 10)
+        check(keep.count == 2 && keep[0].lengthBeats == 0.125
+              && keep[1].startBeats == 10 && keep[1].lengthBeats == 6
+              && keep[1].loopLengthBeats == 4 && keep[1].notes.first?.startBeats == 0
+              && keep[0].id != keep[1].id,
+              "R SEQ RECORD: looped remnants preserve repeat phase and exact slice boundaries")
     }
 
     /// R SEQ HANDOFF: the steps and the clips PIANO ROLL makes are separate things. The lamp is the
