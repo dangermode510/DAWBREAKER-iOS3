@@ -104,3 +104,65 @@ Other native APIs still need an ABI audit before a full desktop host integrates.
 
 The player is a real compiled audio-device console, **not** the requested full
 DAW desktop edition yet. No Mac/Windows device or complete-app parity is claimed.
+
+## New native multitrack arrangement developer preview
+
+Build as above, then run the additional unsigned console executable
+`daw_desktop_arrangement` (Windows: `daw_desktop_arrangement.exe`). It also
+builds in the offline/device-off configuration. Use `--help` for commands.
+This edits a real native session snapshot, not an iPad project file or a
+graphical DAW. Example at 48 kHz, with user-owned local WAVs:
+
+```
+track "Vocals"
+track "Drums"
+import 1 0 "/path/to/vocal.wav"
+import 2 0 "/path/to/drums.wav"
+list
+mix 1 0 -9 -0.1 0 0
+master -3
+save "/path/to/song.dawdesktop"
+export "/path/to/mix.wav"
+preview
+quit
+```
+
+Positions are integer sample frames. The list prints stable track/source/clip
+IDs; use those IDs for move, trim (source offset and length), duplicate,
+rename/remove, clip gain and track mix. Undo/redo covers edits, including track
+deletion; opening a project resets history. A conservative dirty-session
+guard requires saving before opening or quitting; `discard-quit` explicitly
+abandons edits. `--batch` accepts commands from standard input and refuses on
+the first invalid command. Preview is interactive only.
+
+- Sources must match the project sample rate (resampling is not implemented).
+  Up to 16 tracks, 512 clips and 128 linked WAVs, with a 256 MiB decoded PCM
+  budget and 30 minute timeline. Clip edits share immutable sample buffers;
+  history is bounded to 64 steps and the same retained PCM budget.
+- Native trim/pan/fader/mute/solo and master gain process separate tracks before
+  summing. Clip boundaries have a fixed up-to-5 ms linear de-click; output is
+  deterministic across partitions. No original WAV is modified. Export is
+  streamed stereo IEEE-float WAV at the project sample rate, with no hidden
+  limiting or normalization.
+- Versioned `.dawdesktop` session stores stable IDs, clip positions/trims,
+  track values and absolute source paths; linked WAV content/rate/length is
+  verified on reopen. Invalid/corrupt files are refused without modifying the
+  current state. It is a desktop-only developer format, **not** yet readable
+  as an existing DAWBREAKER iPad project. Relinking and source-rate conversion
+  remain future work.
+- Save/export publish new files only, refusing overwrite. Use a new filename
+  for each saved version. The same-directory temporary file is published by
+  hard link, so a filesystem without hard-link support refuses gracefully.
+- Preview renders an immutable mix, opens a real device using the pinned
+  miniaudio backend and existing playback engine, and starts at -12 dB for
+  listening safety. Press Return to stop before editing again. Preview shares
+  the bounded PCM budget and is refused for large sessions (export still works).
+  The device-disabled build explicitly refuses audio preview. No fake backend.
+- Tests exercise the actual native arrangement and strip kernels with synthetic
+  audio, including exact partition equality, clip edits, mixer isolation,
+  project round-trip, linked-source changes, undo/redo and exact float export.
+
+This is a real CLI arrangement editing milestone, **not** a complete macOS/
+Windows DAW. Graphical timeline/piano roll, MIDI, plug-ins, recording, live edit
+during playback, iPad-compatible project format, service collaboration and
+physical device/latency tests are still outstanding.
