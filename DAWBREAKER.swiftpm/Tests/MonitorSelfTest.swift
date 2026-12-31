@@ -173,6 +173,49 @@ enum MonitorSelfTest {
         } }
         check(ready == 4 && prime.available == 4 && Array(l.prefix(4)) == [1,2,3,4],
               "R MONITOR: a primed input has one full block of real audio left, in order")
+        // A full read can still jump when older input was trimmed. Preserve the real stereo
+        // PCM for recording/sidechain use and tell monitoring exactly when that splice occurred.
+        let backlog = InputRing(capacity: 128)
+        let old = [Float](repeating: -1, count: 64)
+        let new = [Float](repeating: 1, count: 64)
+        old.withUnsafeBufferPointer { p in backlog.push(p.baseAddress!, p.baseAddress!, count: 63) }
+        new.withUnsafeBufferPointer { p in backlog.push(p.baseAddress!, p.baseAddress!, count: 64) }
+        let result = l.withUnsafeMutableBufferPointer { x in r.withUnsafeMutableBufferPointer { y in
+            backlog.popWithStatus(into: x.baseAddress!, y.baseAddress!, count: 32, keeping: 64)
+        } }
+        check(result.frames == 32 && result.dropped == 63 && l.prefix(32).allSatisfy { $0 == 1 },
+              "R MONITOR: a complete read must accurately flag the discarded input without altering raw samples")
+        let noDrop = l.withUnsafeMutableBufferPointer { x in r.withUnsafeMutableBufferPointer { y in
+            backlog.popWithStatus(into: x.baseAddress!, y.baseAddress!, count: 32)
+        } }
+        check(noDrop.frames == 32 && noDrop.dropped == 0 && backlog.available == 0,
+              "R MONITOR: a recording read never asks to trim")
+
+        let partitions = [1, 2, 7, 16, 31, 32, 64]
+        for partition in partitions {
+            var splice = MonitorSplice()
+            splice.begin(left: -1, right: 0.5)
+            var previous: Float = -1, maxJump: Float = 0
+            var previousR: Float = 0.5, maxJumpR: Float = 0
+            var last: (Float, Float) = (0, 0)
+            for start in stride(from: 0, to: 64, by: partition) {
+                for _ in start..<min(64, start + partition) {
+                    last = splice.blend(left: 1, right: -0.5)
+                    maxJump = max(maxJump, abs(last.0 - previous))
+                    maxJumpR = max(maxJumpR, abs(last.1 - previousR))
+                    previous = last.0; previousR = last.1
+                }
+            }
+            check(maxJump == 0.0625 && maxJumpR == 0.03125 && last.0 == 1 && last.1 == -0.5 && !splice.active,
+                  "R MONITOR: a queued input splice must remove the full-scale jump over 32 stereo frames regardless of partition")
+        }
+        var splice = MonitorSplice()
+        splice.begin(left: 0.75, right: -0.75)
+        _ = splice.blend(left: 0, right: 0)
+        splice.reset()
+        let silence = splice.blend(left: 0, right: 0)
+        check(!splice.active && silence.0 == 0 && silence.1 == 0,
+              "R MONITOR: feedback hold or device reset must not resurrect a previous sample")
         ones.removeAll(); twos.removeAll()
     }
 }
