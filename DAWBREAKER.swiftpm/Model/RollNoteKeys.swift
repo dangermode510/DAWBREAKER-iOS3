@@ -14,7 +14,7 @@ import Foundation
 //   ⌘R      Repeat Notes: a copy of the selection goes straight after itself, one selection length
 //           later (rounded up to the roll's Snap step, so a groove stays on the grid). The copies
 //           become the selection, so pressing again keeps going.
-//   ⇧\      Extend Ends to Next Chord (force legato): each selected note ends exactly where the next
+//   ⌥⇧\      Extend Ends to Next Chord (force legato): each selected note ends exactly where the next
 //           chord (or single note, any pitch, selected or not) starts: longer or shorter, so every
 //           note of a chord ends together on the next chord's start. Notes struck together are a
 //           chord (as \), and the last chord, with nothing after it, stays.
@@ -116,7 +116,7 @@ enum RollNoteKeys {
         notes.filter { selected.contains($0.id) }.map { var c = $0; c.id = UUID(); c.startBeats += span; return c }
     }
 
-    // MARK: ⇧\ extend ends to the next chord (force legato)
+    // MARK: ⌥⇧\ extend ends to the next chord (force legato)
 
     /// The new length of every target note whose end is not already where the next chord starts
     /// (by id): longer or shorter, every note of a chord ends on the same beat. Notes with

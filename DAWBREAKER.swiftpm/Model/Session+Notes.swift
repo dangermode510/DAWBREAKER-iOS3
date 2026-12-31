@@ -463,6 +463,18 @@ extension Session {
         }
     }
 
+    /// Align selected starts rightward or selected ends leftward without extending the notes.
+    func trimSelectedNoteEdge(regionID: UUID, trackID: UUID, edge: RollNoteEdge.Edge) {
+        guard !frozenRefuses(channel: trackID, .regions) else { return }
+        let ids = selectedNoteIDs
+        guard !ids.isEmpty, let r = rollRegion(regionID, trackID: trackID) else { flash("SELECT NOTES TO TRIM"); return }
+        let result = RollNoteEdge.trimmed(r.notes, selected: ids, edge: edge)
+        guard result != r.notes else { flash("NOTE EDGES ALREADY ALIGNED OR SELECTION CANNOT TRIM"); return }
+        edit(edge == .start ? "Align and Trim Note Starts" : "Align and Trim Note Ends") { p in
+            updateRollRegion(&p, regionID: regionID, trackID: trackID) { $0.notes = result }
+        }
+    }
+
     /// Shift-I in the piano roll (Model/NoteOverlaps.swift › NoteFlip): the selected notes turn
     /// upside down across their own span, in scale steps when they are all in key; every other
     /// note stays. One undo step; the moved notes sound like a transpose.
@@ -547,7 +559,7 @@ extension Session {
               : "REPEATED \(RollNoteKeys.count(copies.count))")
     }
 
-    /// ⇧\ Extend Ends to Next Chord (force legato): each selected note ends where the next
+    /// ⌥⇧\ Extend Ends to Next Chord (force legato): each selected note ends where the next
     /// chord starts, longer or shorter; a chord's notes all end together.
     func extendNoteEndsToNextChord(regionID: UUID, trackID: UUID) {
         let ids = selectedNoteIDs
