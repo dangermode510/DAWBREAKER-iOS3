@@ -19,7 +19,7 @@ ok() { pass=$((pass + 1)); }
 bad() { fail=$((fail + 1)); echo "  FAIL $1"; }
 
 # 1. Syntax
-for f in Model/AutoAnalysis.swift Model/AudioAnalysisCenter.swift Model/Session+AutoAnalysis.swift Engine/ScaleDetect.swift \
+for f in Engine/HeldKeys.swift Model/AutoAnalysis.swift Model/AudioAnalysisCenter.swift Model/Session+AutoAnalysis.swift Engine/ScaleDetect.swift \
          Engine/AudioAnalysis.swift Engine/StemSeparator.swift Engine/StemSeparatorAI.swift Engine/VocalSeparatorAI.swift Engine/VocalSeparation.swift Model/ClipAnalysis.swift \
          Model/AudioExtraction.swift Model/Session+Files.swift Model/LibraryFavorites.swift Model/Settings.swift \
          UI/AutoAnalysisViews.swift UI/LibraryPages.swift UI/TracksRegionView.swift UI/SettingsAppPanes.swift \
@@ -32,7 +32,7 @@ done
 
 # 2. The rules, run
 { echo "import Foundation"; awk '/^struct MusicalKey: /,/^}/' "$app/Model/Project.swift"; } > "$work/key.swift"
-if "$swiftc" -O "$app/Model/AutoAnalysis.swift" "$app/Engine/ScaleDetect.swift" "$app/Model/Scales.swift" "$work/key.swift" \
+if "$swiftc" -O "$app/Engine/HeldKeys.swift" "$app/Model/AutoAnalysis.swift" "$app/Engine/ScaleDetect.swift" "$app/Model/Scales.swift" "$work/key.swift" \
      "$app/Tests/AutoAnalysisSelfTest.swift" "$here/main.swift" -o "$work/autoanalysis" > "$work/build.log" 2>&1; then
   if "$work/autoanalysis"; then ok; else bad "self-test lines failed"; fi
 else
