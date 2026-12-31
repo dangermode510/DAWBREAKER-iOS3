@@ -112,16 +112,25 @@ enum Series500Stock {
 /// A generation is prepared on the main thread before publishing it to the audio graph.
 /// Its children use the existing processors and their existing SlotNode bypass and mix.
 final class Series500InsertProcessor: AudioProcessor, SidechainReceiver, SongKeyFollower {
-    // Preserve legacy feeds without advertising a single detector for heterogeneous children.
-    var acceptsSidechain: Bool { false }
+    // The ordinary Audio FX slot has one shared key source for its supported bay detectors.
+    // Individual bays still do not have independent sidechain routes.
+    var acceptsSidechain: Bool { children.contains { $0.receiver != nil } }
     final class Child {
         let saved: RackSlot
         let node: SlotNode
         let stock: RedClipInstance?
+        let receiver: SidechainReceiver?
+        let keyDelay: SidechainKeyLine?
         var appliedStockState: Data?
-        init(saved: RackSlot, node: SlotNode, stock: RedClipInstance?) {
+        init(saved: RackSlot, node: SlotNode, stock: RedClipInstance?, precedingLatency: Int, maximumFrames: Int) {
             self.saved = saved; self.node = node; self.stock = stock
             appliedStockState = saved.auState
+            if let r = node.processor as? SidechainReceiver, r.acceptsSidechain {
+                receiver = r
+                // The graph compensates the rack's input. Wait additionally for units
+                // before this bay so it hears the same key time as its local program.
+                keyDelay = precedingLatency > 0 ? SidechainKeyLine(delay: precedingLatency, maximumFrames: maximumFrames) : nil
+            } else { receiver = nil; keyDelay = nil }
         }
     }
 
@@ -131,6 +140,9 @@ final class Series500InsertProcessor: AudioProcessor, SidechainReceiver, SongKey
     private(set) var children: [Child] = []
     private var dryL: SampleBuffer?
     private var dryR: SampleBuffer?
+    private var keyL: SampleBuffer?, keyR: SampleBuffer?
+    private var externalKey = ExternalDetectorKey()
+    private var keySerial: UInt32 = 0
     private(set) var latencySamples = 0
     private(set) var silentTailSeconds: Double = 0
     private(set) var sleepsWhenSilent = true
@@ -175,27 +187,72 @@ final class Series500InsertProcessor: AudioProcessor, SidechainReceiver, SongKey
             node.appliedParameters = slot.parameters
             node.appliedDryWet = slot.dryWet
             node.appliedBypass = slot.bypassed
+            let precedingLatency = latencySamples
             latencySamples += max(0, processor.latencySamples)
             silentTailSeconds += max(0, processor.silentTailSeconds)
             sleepsWhenSilent = sleepsWhenSilent && processor.sleepsWhenSilent
             staysAwakeWhilePlaying = staysAwakeWhilePlaying || processor.staysAwakeWhilePlaying
-            children.append(Child(saved: slot, node: node, stock: stock))
+            children.append(Child(saved: slot, node: node, stock: stock, precedingLatency: precedingLatency, maximumFrames: maximumFrames))
         }
         dryL = children.isEmpty ? nil : SampleBuffer(capacity: maximumFrames)
         dryR = children.isEmpty ? nil : SampleBuffer(capacity: maximumFrames)
+        keyL = acceptsSidechain ? SampleBuffer(capacity: maximumFrames) : nil
+        keyR = acceptsSidechain ? SampleBuffer(capacity: maximumFrames) : nil
+        keySerial = 0; externalKey.clear()
     }
 
-    func reset() { for c in children { c.node.resetNested() } }
+    func reset() {
+        externalKey.clear()
+        for c in children {
+            c.node.resetNested()
+            c.receiver?.setSidechain(left: nil, right: nil, frames: 0)
+            c.keyDelay?.reset()
+        }
+    }
     func setParameter(_ id: ParameterID, value: Double) {}
     func publishTelemetry(into slot: inout ModuleTelemetry) {}
     func setSidechain(left: UnsafePointer<Float>?, right: UnsafePointer<Float>?, frames: Int) {
-        for c in children {
-            (c.node.processor as? SidechainReceiver)?.setSidechain(left: left, right: right, frames: frames)
+        // The graph also clears a borrowed key when the whole rack was bypassed and
+        // skipped. In that case (not consumed by process), invalidate its old history.
+        if left == nil && right == nil && externalKey.connected {
+            for c in children { c.keyDelay?.reset() }
         }
+        externalKey.set(left: left, right: right, frames: frames)
     }
     func process(_ block: StereoBlock) {
+        defer { externalKey.clear() }
         guard let dryL, let dryR, block.frames <= dryL.capacity else { return }
-        for c in children { c.node.process(block, dryL: dryL.pointer, dryR: dryR.pointer) }
+        let connected = externalKey.connected
+        if connected, let keyL, let keyR {
+            // One bounded scratch pair: pad short keys with silence and sanitize nonfinite
+            // input. Neither the actual key tap nor the program samples are modified.
+            let source = externalKey
+            for i in 0..<block.frames {
+                let (l, r) = source.pair(i, 0, 0)
+                keyL.pointer[i] = l; keyR.pointer[i] = r
+            }
+            keySerial &+= 1
+        }
+        for c in children {
+            var keyed = false
+            if let receiver = c.receiver {
+                if connected, let keyL, let keyR {
+                    if let line = c.keyDelay {
+                        let n = line.run(keyL.pointer, keyR.pointer, frames: block.frames, serial: keySerial)
+                        receiver.setSidechain(left: line.left.pointer, right: line.right.pointer, frames: n)
+                    } else {
+                        receiver.setSidechain(left: keyL.pointer, right: keyR.pointer, frames: block.frames)
+                    }
+                    keyed = true
+                } else {
+                    c.keyDelay?.reset()
+                    receiver.setSidechain(left: nil, right: nil, frames: 0)
+                }
+            }
+            c.node.process(block, dryL: dryL.pointer, dryR: dryR.pointer, keyActive: keyed)
+            // A bypassed bay can skip its processor; don't hold a borrowed pointer.
+            c.receiver?.setSidechain(left: nil, right: nil, frames: 0)
+        }
     }
 }
 
