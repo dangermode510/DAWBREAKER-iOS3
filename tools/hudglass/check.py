@@ -20,7 +20,15 @@ match = re.search(r'HUD_SMOKE=\{ink:(\d+),cover:([.\d]+),edge:([.\d]+),lowW:(\d+
 assert float(match[1]) == ink[0] and float(match[2]) == cover and float(match[3]) == edge
 assert int(match[4])*int(match[5]) == 2048
 assert native.count('HUDSmoke.fill(solid: solidHUDGlass)') == suite.count('HUDSmoke.fill(solid: solidHUDGlass)') == 1
-assert 'shape.fill(.thinMaterial)' in shell and 'shape.fill(palette.popover.opacity(cover))' in shell
+# The HUD uses an explicit neutral pigment, independent of the shell's
+# default tint (the Spatial shell now uses smokeRGB rather than popover RGB).
+# Verify both the frosted HUD override and the accessibility-solid path.
+surface = shell[shell.index('struct SmokedGlassSurface<'):shell.index('private struct WindowBodyFill')]
+assert 'palette.spatial && !palette.solidGlass' in surface
+assert 'if blursBackdrop { shape.fill(.thinMaterial) }' in surface
+assert 'if let pigment { shape.fill(pigment.opacity(cover)) }' in surface
+assert 'if let pigment { shape.fill(pigment) }' in surface
+assert 'material.solidGlass = palette.solidGlass || reduceTransparency || contrast == .increased' in swiftui
 assert 'cover: HUDSmoke.cover, pigment: tint' in swiftui
 for p in ['UI/InstrumentHUD.swift','UI/SpacesPanel.swift','Editors/NoteHUD.swift','UI/InstrumentFacesModelled.swift','Stock/BreakBoss/BreaKingGraphFace.swift']:
     assert '.modifier(FaceHUDGlass(' in read(p), p

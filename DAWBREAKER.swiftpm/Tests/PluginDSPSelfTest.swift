@@ -47,6 +47,7 @@ enum PluginDSPSelfTest {
         "dust.scan": "moves only through a frozen ring or a sound (tools/dust SCAN line)",
         "dust.rate": "GRID is heard only with SYNC on (tools/dust SYNC lines)",
         "ph.fade": "acts only when FREEZE is pressed or let go (tools/phantom FREEZE FADE line)",
+        "det.keythreshold": "acts only with a connected external key (the dedicated DETONATOR KEY THRESHOLD checks below)",
         "pu.threshold": "acts only with TRIGGER on AUDIO or SIDECHAIN, at the level the hits reach; the test's sound sits on one side of it (tools/pulse AUDIO, THRESHOLD and SIDECHAIN lines)",
         "mem.dropRate": "dropouts come at random, about two a second at most: the short test may hear none (tools/memoryfx DROPOUTS and DROP RATE 0 lines)",
         "mem.dropDepth": "acts only inside a dropout, which the short test may not reach (tools/memoryfx DROP DEPTH line)",
@@ -231,7 +232,7 @@ enum PluginDSPSelfTest {
     /// A kit effect. `base` is the state it starts from; `design` builds what the instance builds
     /// on the main thread from the playing values (TRUEPHASE and MIRROR's filters).
     static func kitEffect(_ name: String, _ typeID: String, base: KitState? = nil,
-                          design: ((KitEffectDSP, [Double], KitExtras) -> Void)? = nil, duckFixture: Bool = false, _ make: @escaping () -> KitEffectDSP) -> Rig {
+                          design: ((KitEffectDSP, [Double], KitExtras) -> Void)? = nil, duckFixture: Bool = false, keyFixture: Bool = false, _ make: @escaping () -> KitEffectDSP) -> Rig {
         let index = KitParamCatalog.byType[typeID]!
         let seconds = duckFixture ? 1.6 : (longer[name] ?? 0.75)
         return Rig(name: name, typeID: typeID, params: index.params.filter(\.automatable).map(\.spec), base: base?.encoded(), seconds: seconds,
@@ -247,6 +248,22 @@ enum PluginDSPSelfTest {
                 values[i] = index.params[i].spec.clamped(v)       // what the instance designs from (`playingValues`)
             }
             design?(dsp, values, KitState.decoded(state)?.extras ?? KitExtras())
+            if keyFixture {
+                // A 0.20 peak crosses -24 dB but not -12 dB. Non-grid pulses
+                // make the sequencer retrigger unmistakably (not at beat zero).
+                let key = UnsafeMutablePointer<Float>.allocate(capacity: block)
+                defer { key.deallocate() }
+                var absolute = 0
+                return effect(seconds) { b in
+                    for i in 0..<b.frames {
+                        let phase = (absolute + i) % 10_943
+                        key[i] = phase >= 2_001 && phase < 2_241 ? 0.20 : 0
+                    }
+                    proc.setSidechain(left: key, right: key, frames: b.frames)
+                    proc.process(b)
+                    absolute += b.frames
+                }
+            }
             // A ducked tail needs an actual quiet interval to expose the release.
             return effect(seconds, stimulus: duckFixture ? reverbInput : input) { proc.process($0) }
         }
@@ -447,6 +464,23 @@ enum PluginDSPSelfTest {
             check(unlike.isEmpty, "R PLUGIN DSP: \(rig.name): automation sounds like the control moved by hand (\(unlike.joined(separator: ", ")))")
             check(unsaved.isEmpty, "R PLUGIN DSP: \(rig.name): a moved control comes back the same after saving (\(unsaved.joined(separator: ", ")))")
         }
+        // Exercise KEY THRESHOLD through the same production host, not a silent
+        // exemption in the generic no-sidechain input sweep.
+        let detector = kitEffect("DETONATOR", "danger.detonator", keyFixture: true) { DetonatorDSP() }
+        let keyID = Detonator.ix.params[Detonator.keyThreshold].spec.id
+        let baseRender = detector.render(detector.base, nil)
+        if let highState = StockStateWriter.write(typeID: detector.typeID, keyID, 4, into: detector.base) {
+            let high = detector.render(highState, nil)
+            let change = differenceDB(baseRender, high)
+            check(change > audible, "R PLUGIN DSP: DETONATOR KEY THRESHOLD changes sound with a real connected key")
+            let automated = detector.render(detector.base, (keyID, 4))
+            let half = high.count / 2
+            check(differenceDB(Array(automated[half...]), Array(high[half...])) <= change - 20,
+                  "R PLUGIN DSP: DETONATOR KEY THRESHOLD automation matches the card")
+            let recalled = StockStateWriter.write(typeID: detector.typeID, keyID, 4, into: highState)
+            check(recalled == highState && differenceDB(detector.render(recalled, nil), high) < -200,
+                  "R PLUGIN DSP: DETONATOR KEY THRESHOLD recall matches the card")
+        } else { check(false, "R PLUGIN DSP: DETONATOR KEY THRESHOLD accepts host state write") }
         lastCounts = (checkedParams, withContext)
         check(checkedParams > 300, "R PLUGIN DSP: \(checkedParams) controls checked")
         // A write to something that is not the plug-in's parameter changes nothing.

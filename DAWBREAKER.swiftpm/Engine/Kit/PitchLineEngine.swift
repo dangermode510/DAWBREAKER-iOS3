@@ -1384,15 +1384,27 @@ final class LPCPredictor {
             let at = Double(lag) * s
             let i = Int(at), f = at - Double(i)
             if f == 0 { r[lag] = measured[i]; continue }
+            // Fixed eight-point Lagrange stencil. Hoist the shared numerators and
+            // unroll the constant denominators: the identical ordered products and
+            // sums keep the measured filter bit-exact, without nested loop branches.
+            // Autocorrelation is even, including across lag zero.
+            let fm3 = f - (-3.0)
+            let fm2 = f - (-2.0)
+            let fm1 = f - (-1.0)
+            let fp0 = f - (0.0)
+            let fp1 = f - (1.0)
+            let fp2 = f - (2.0)
+            let fp3 = f - (3.0)
+            let fp4 = f - (4.0)
             var value = 0.0
-            for offset in -3...4 {
-                var weight = 1.0
-                for other in -3...4 where other != offset {
-                    weight *= (f - Double(other)) / Double(offset - other)
-                }
-                // Autocorrelation is even, including across lag zero.
-                value += weight * measured[abs(i + offset)]
-            }
+            value += ((fm2 / (-1.0)) * (fm1 / (-2.0)) * (fp0 / (-3.0)) * (fp1 / (-4.0)) * (fp2 / (-5.0)) * (fp3 / (-6.0)) * (fp4 / (-7.0))) * measured[abs(i + (-3))]
+            value += ((fm3 / (1.0)) * (fm1 / (-1.0)) * (fp0 / (-2.0)) * (fp1 / (-3.0)) * (fp2 / (-4.0)) * (fp3 / (-5.0)) * (fp4 / (-6.0))) * measured[abs(i + (-2))]
+            value += ((fm3 / (2.0)) * (fm2 / (1.0)) * (fp0 / (-1.0)) * (fp1 / (-2.0)) * (fp2 / (-3.0)) * (fp3 / (-4.0)) * (fp4 / (-5.0))) * measured[abs(i + (-1))]
+            value += ((fm3 / (3.0)) * (fm2 / (2.0)) * (fm1 / (1.0)) * (fp1 / (-1.0)) * (fp2 / (-2.0)) * (fp3 / (-3.0)) * (fp4 / (-4.0))) * measured[abs(i + (0))]
+            value += ((fm3 / (4.0)) * (fm2 / (3.0)) * (fm1 / (2.0)) * (fp0 / (1.0)) * (fp2 / (-1.0)) * (fp3 / (-2.0)) * (fp4 / (-3.0))) * measured[abs(i + (1))]
+            value += ((fm3 / (5.0)) * (fm2 / (4.0)) * (fm1 / (3.0)) * (fp0 / (2.0)) * (fp1 / (1.0)) * (fp3 / (-1.0)) * (fp4 / (-2.0))) * measured[abs(i + (2))]
+            value += ((fm3 / (6.0)) * (fm2 / (5.0)) * (fm1 / (4.0)) * (fp0 / (3.0)) * (fp1 / (2.0)) * (fp2 / (1.0)) * (fp4 / (-1.0))) * measured[abs(i + (3))]
+            value += ((fm3 / (7.0)) * (fm2 / (6.0)) * (fm1 / (5.0)) * (fp0 / (4.0)) * (fp1 / (3.0)) * (fp2 / (2.0)) * (fp3 / (1.0))) * measured[abs(i + (4))]
             r[lag] = value
         }
         return solve(into: taps, noiseFloor: noiseFloor, smoothingHz: smoothingHz)
