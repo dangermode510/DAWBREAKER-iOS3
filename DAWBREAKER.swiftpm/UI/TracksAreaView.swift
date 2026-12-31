@@ -16,6 +16,9 @@ import UniformTypeIdentifiers
 // height (trackpad pinch works the same way).
 
 struct TracksAreaView: View {
+    // Draw beneath the reserved panes without altering the visible editing viewport.
+    var coveredLeading: CGFloat = 0
+    var coveredBottom: CGFloat = 0
     /// A two-finger trackpad / mouse scroll passing over never takes this drag (UI/ToolCursor.swift).
     @State private var pressGate = PressGate()
     @PaletteWatch() private var paletteWatch: ColorPalette
@@ -192,8 +195,12 @@ struct TracksAreaView: View {
                             optionScroll: { session.optionScrolled() },
                             stepsFocus: fit.headersStepFocus,
                             focusStep: { n in session.stepTrack(by: n) }))
-                    HeaderWidthToggle()
-                    lanes(size: CGSize(width: geo.size.width - headerWidth - 8, height: geo.size.height), fit: fit, page: page)
+                        .zIndex(1)
+                    HeaderWidthToggle().zIndex(1)
+                    lanes(size: CGSize(width: max(0, geo.size.width - headerWidth - 8), height: geo.size.height),
+                          fit: fit, page: page,
+                          backdropLeading: ArrangementBackdropGeometry.leading(side: coveredLeading, header: headerWidth + 8),
+                          backdropBottom: coveredBottom)
                 }
             }
     }
@@ -403,7 +410,7 @@ struct TracksAreaView: View {
                     // drawn while they drop from behind the main (Model/StackFold.swift); each
                     // row carries the 2 pt gap under it (StackFoldRow).
                     let allTracks = session.project.tracks
-                    let shown = shownRows(viewHeight: geo.size.height, pageTop: page.anchorY)
+                    let shown = shownRows(viewHeight: geo.size.height + coveredBottom, pageTop: page.anchorY)
                     let fold = session.foldArrangeRows(fit)
                     ForEach(fold.rows) { track in
                         let place = fold.places[track.id]
@@ -469,12 +476,11 @@ struct TracksAreaView: View {
                 // The rows' own space, moving with them: a swipe across M / S keys reads the
                 // finger's height here (UI/SwitchSwipeGesture.swift).
                 .coordinateSpace(name: SwitchSwipeSpace.headers)
-                .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
-                // Moved by the scroll as one piece (only this offset follows each scroll step).
+                .frame(width: geo.size.width, height: geo.size.height + coveredBottom, alignment: .topLeading)
                 .modifier(ArrangeShift(scroll: session.arrangeScroll, anchorBeat: nil))
-                // clipped() hides what overflows but SwiftUI still hit-tests it; the content shape
-                // keeps headers scrolled above the area from taking the ruler's or toolbar's taps.
-                .clipped().contentShape(Rectangle()).dawMenuClip()
+                .clipped()
+                .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
+                .contentShape(Rectangle()).dawMenuClip().trackDropViewport()
                 // Dragging a track to the top / bottom edge scrolls the tracks (edge auto-scroll).
                 .background(GeometryReader { g in
                     Color.clear
@@ -563,18 +569,24 @@ struct TracksAreaView: View {
 
     // MARK: Ruler and lanes
 
-    private func lanes(size: CGSize, fit: TracksAreaFit, page: ArrangePage) -> some View {
+    private func lanes(size: CGSize, fit: TracksAreaFit, page: ArrangePage,
+                       backdropLeading: CGFloat, backdropBottom: CGFloat) -> some View {
         // One beat ↔ x mapping for the ruler, the grid, every region and the playhead
         // (Model/Timeline.swift), so they line up at every zoom.
         // The lanes are drawn from the page's start (`anchor`) and `pageWidth` wide, and moved by
         // the rest of the scroll as one piece (ArrangeShift). The ruler, the grids and the
         // playhead are drawn on the screen with the live scroll (`ArrangeLive`).
-        let map = page.map
-        let anchor = page.anchorBeat
+        let pageMap = page.map
+        let map = ArrangementBackdropGeometry.drawingMap(pageMap, leading: backdropLeading)
+        let anchor = map.startBeat
         let ppb = map.pointsPerBeat
         let bpb = session.beatsPerBar
-        let visibleBeats = map.visibleBeats(width: size.width)
-        let pageWidth = CGFloat(ArrangePage.laneWidth(screen: Double(size.width)))
+        let visibleBeats = pageMap.visibleBeats(width: size.width)
+        let nominalPageWidth = CGFloat(ArrangePage.laneWidth(screen: Double(size.width)))
+        let pageWidth = nominalPageWidth + backdropLeading
+        let drawingWidth = size.width + backdropLeading
+        let drawingHeight = size.height + backdropBottom
+        let drawingRowsHeight = max(0, drawingHeight - rulerHeight(fit))
         let scroll = session.arrangeScroll
         // Zoom: horizontal keeps the beat under the fingers / pointer (`anchorX`, points from the
         // lanes' left edge) under them for the whole pinch (ZoomLock: the beat is taken when the
@@ -611,9 +623,12 @@ struct TracksAreaView: View {
                     // Settings › App › View › Grid Lines › Placement: Background (behind the
                     // regions, here) or Foreground (over them, below).
                     if AppSettings.shared.gridPlacement == .background {
-                        ArrangeLive(scroll: scroll) { live in GridView(map: live, beatsPerBar: bpb, snap: session.arrangeSnap) }
+                        ArrangeLive(scroll: scroll) { live in
+                            GridView(map: ArrangementBackdropGeometry.drawingMap(live, leading: backdropLeading),
+                                     beatsPerBar: bpb, snap: session.arrangeSnap)
+                        }
                     }
-                    let shown = shownRows(viewHeight: size.height, pageTop: page.anchorY)
+                    let shown = shownRows(viewHeight: drawingHeight, pageTop: page.anchorY)
                     let fold = session.foldArrangeRows(fit)
                     VStack(spacing: 0) {
                         // Each row carries the 2 pt gap under it; a stack opening or closing keeps
@@ -624,6 +639,7 @@ struct TracksAreaView: View {
                                 Group {
                                     if shown.contains(track.id) || place != nil {
                                         TrackLaneView(track: track, width: pageWidth, startBeat: anchor, pointsPerBeat: ppb,
+                                                      backdropLeading: backdropLeading,
                                                  onRename: { region in
                                                      renameTarget = (region.id, track.id, region.name)
                                                      renameText = region.name
@@ -678,7 +694,7 @@ struct TracksAreaView: View {
                         }
                         // Empty space under the last track (a drop target); a fixed height so the
                         // stack keeps its natural size (see below).
-                        Rectangle().fill(Color.clear).frame(width: pageWidth).frame(height: max(120, size.height)).contentShape(Rectangle())
+                        Rectangle().fill(Color.clear).frame(width: pageWidth).frame(height: max(120, drawingHeight)).contentShape(Rectangle())
                             // Pointer drag here draws the drag-select box too (an empty song
                             // is all this space); a click clears the selection.
                             .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .named(RubberBandDrag.space))
@@ -709,45 +725,59 @@ struct TracksAreaView: View {
                     // Content space for the drag-select (x from the lanes' left, y from the first
                     // lane's top, unaffected by scrolling) and the box itself, drawn above the
                     // lanes only while a drag is on; it takes no touches.
+                    // Keep the original named page-space origin for selection and edge scrolling.
+                    // The expanded lane is the same real content shifted by its earlier start.
+                    .fixedSize(horizontal: false, vertical: true)
+                    .offset(x: -backdropLeading)
+                    .frame(width: nominalPageWidth, alignment: .topLeading)
                     .coordinateSpace(name: RubberBandDrag.space)
                     .overlay(alignment: .topLeading) {
-                        RubberBandBox(startBeat: anchor, pointsPerBeat: ppb).allowsHitTesting(false)
+                        RubberBandBox(startBeat: page.anchorBeat, pointsPerBeat: ppb).allowsHitTesting(false)
                     }
-                    // Pin the lanes to the top at their natural height. Without this, when the
-                    // area got shorter than the tracks (a dock opening) the overflowing stack was
-                    // centred, pushing every clip up off its track header (user's bug).
-                    .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    // Moved by the scroll as one piece (only this offset follows each step).
-                    .modifier(ArrangeShift(scroll: scroll, anchorBeat: anchor, pageScale: ppb))
+                    .modifier(ArrangeShift(scroll: scroll, anchorBeat: page.anchorBeat, pageScale: ppb))
+                    .offset(x: backdropLeading)
                     // Grid Lines in the Foreground: drawn over the regions, taking no touches
                     // (a decoration on purpose, listed in docs/STATUS.md).
                     if AppSettings.shared.gridPlacement == .foreground {
-                        ArrangeLive(scroll: scroll) { live in GridView(map: live, beatsPerBar: bpb, snap: session.arrangeSnap) }
+                        ArrangeLive(scroll: scroll) { live in
+                            GridView(map: ArrangementBackdropGeometry.drawingMap(live, leading: backdropLeading),
+                                     beatsPerBar: bpb, snap: session.arrangeSnap)
+                        }
                             .allowsHitTesting(false)
                     }
                     // While the cycle (or Label Punch) band is dragged, its two locators run down
                     // through the lanes as thin lines where it will land; they take no touches and go when the drag ends.
                     // The view watches only the drag box, so the lanes never redraw for it.
-                    ArrangeLive(scroll: scroll) { live in LocatorLines(drag: session.loopDrag, map: live) }
+                    ArrangeLive(scroll: scroll) { live in
+                        LocatorLines(drag: session.loopDrag, map: ArrangementBackdropGeometry.drawingMap(live, leading: backdropLeading))
+                    }
                         .allowsHitTesting(false)
                 }
                 // A fixed size, not maxHeight: .infinity. The lanes stack above is taller than the
                 // area on purpose (tracks + a screen of empty drop space); a flexible frame reports
                 // that taller size, the VStack then overflowed, got centred, and pushed the ruler
                 // (cycle band, bar numbers) up off the top of the screen (user's bug).
+                .frame(width: drawingWidth, height: drawingRowsHeight, alignment: .topLeading)
+                .clipped()
+                .offset(x: -backdropLeading)
+                // Actual editing/drop viewport, not the glass's draw-only overscan.
                 .frame(width: size.width, height: max(0, size.height - rulerHeight(fit)), alignment: .topLeading)
-                // Hit-testing too: lanes scrolled up (or the empty drop space below them) must
-                // never take taps meant for the ruler, the toolbar or the docks.
-                .clipped().contentShape(Rectangle()).dawMenuClip()
+                .contentShape(Rectangle()).dawMenuClip().trackDropViewport()
             }
             // Past the Song End marker: shaded over the rulers and the lanes (Model/SongEnd.swift).
             let barRuler = fit.strip ? CGFloat(TracksAreaFit.stripRuler) : RulerView.baseHeight
             let songBars = session.project.lengthBars, metre = session.project.timeSignature.beatsPerBar
             ArrangeLive(scroll: scroll) { live in
-                SongEndShade(drag: session.loopDrag, map: live, bars: songBars, beatsPerBar: metre, width: size.width, height: size.height)
+                SongEndShade(drag: session.loopDrag, map: ArrangementBackdropGeometry.drawingMap(live, leading: backdropLeading),
+                             bars: songBars, beatsPerBar: metre, width: drawingWidth, height: drawingHeight)
+                    .offset(x: -backdropLeading)
+                    .frame(width: size.width, height: size.height, alignment: .topLeading)
             }
-            ArrangeLive(scroll: scroll) { live in PlayheadView(map: live, width: size.width, height: size.height, rulerHeight: barRuler, lanesTop: rulerHeight(fit)) }
+            ArrangeLive(scroll: scroll) { live in
+                PlayheadView(map: live, width: size.width, height: size.height, rulerHeight: barRuler, lanesTop: rulerHeight(fit),
+                             backdropLeading: backdropLeading, backdropBottom: backdropBottom)
+            }
             // The Song End flag in the scrub strip, over the playhead so it can always be grabbed.
             ArrangeLive(scroll: scroll) { live in
                 SongEndFlag(drag: session.loopDrag, map: live, bars: songBars, beatsPerBar: metre,
@@ -778,7 +808,6 @@ struct TracksAreaView: View {
                 wheel: { ClipGainWheel.take($0, window: .tracks, session: session) })
         }
         .frame(width: size.width, height: size.height)
-        .clipped()
         .contentShape(Rectangle())
         // The playhead's drag reads this space (x from the lanes' left edge).
         .coordinateSpace(name: PlayheadView.space)
