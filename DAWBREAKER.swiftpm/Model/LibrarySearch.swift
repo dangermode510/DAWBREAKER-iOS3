@@ -201,6 +201,9 @@ final class LibraryIndex: ObservableObject {
     private var folderGeneration = 0
     private var scanTicket: LoadTicket?
     private var importedTicket: LoadTicket?
+    private var lastImportedScan: TimeInterval?
+    private var lastFolderScan: TimeInterval?
+    private static let openScanInterval: TimeInterval = 30
     private var searchTicket: LoadTicket?
     private var savedGeneration = 0
     private var analysisVersion = -1
@@ -227,7 +230,7 @@ final class LibraryIndex: ObservableObject {
     // MARK: Keeping the index up to date (main thread)
 
     /// The Library opened (or a page changed): bring every part of the index up to date.
-    func prepare(session: Session) {
+    func prepare(session: Session, force: Bool = false) {
         if analysisWatch == nil {
             analysisWatch = AudioAnalysisCenter.shared.$resultsVersion.dropFirst()
                 .debounce(for: .milliseconds(400), scheduler: DispatchQueue.main)
@@ -240,12 +243,18 @@ final class LibraryIndex: ObservableObject {
         refreshPlugins(session.plugins)
         refreshSaved(session: session)
         buildBuiltInIfNeeded()
-        scanFolders()
-        scanImported()
+        scanFolders(force: force)
+        scanImported(force: force)
     }
 
     /// The imported loops and samples (background).
-    func scanImported() {
+    func scanImported(force: Bool = true) {
+        // Merely moving between library pages must not restart a full scan. Imports,
+        // filesystem notifications and explicit Rescan still invalidate immediately.
+        if !force {
+            if importedTicket != nil { return }
+            if let lastImportedScan, ProcessInfo.processInfo.systemUptime - lastImportedScan < Self.openScanInterval { return }
+        }
         importedTicket?.cancel()
         let ticket = LoadTicket()
         importedTicket = ticket
@@ -257,6 +266,7 @@ final class LibraryIndex: ObservableObject {
                 self.importedItems = items
                 self.scanningImports = false
                 self.importedTicket = nil
+                self.lastImportedScan = ProcessInfo.processInfo.systemUptime
                 self.sourcesChanged()
             }
         }
@@ -453,7 +463,11 @@ final class LibraryIndex: ObservableObject {
     }
 
     /// Walks every Sample Folder in the background (a newer walk cancels an older one).
-    func scanFolders() {
+    func scanFolders(force: Bool = true) {
+        if !force {
+            if scanTicket != nil { return }
+            if let lastFolderScan, ProcessInfo.processInfo.systemUptime - lastFolderScan < Self.openScanInterval { return }
+        }
         scanTicket?.cancel()
         let ticket = LoadTicket()
         scanTicket = ticket
@@ -468,6 +482,7 @@ final class LibraryIndex: ObservableObject {
                 if self.folderSoundCount != sounds { self.folderSoundCount = sounds }
                 if self.scanningFolders { self.scanningFolders = false }
                 self.scanTicket = nil
+                self.lastFolderScan = ProcessInfo.processInfo.systemUptime
                 self.sourcesChanged()
             }
         }

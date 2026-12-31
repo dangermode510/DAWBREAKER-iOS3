@@ -72,6 +72,9 @@ final class AudioAnalysisCenter: ObservableObject {
     private let worker = DispatchQueue(label: "DAWBREAKER.AutoAnalysis", qos: .utility)
     private let saver = DispatchQueue(label: "DAWBREAKER.AutoAnalysis.save", qos: .utility)
     private var saveArmed = false
+    private var lastPathCleanup = -Double.infinity
+    private weak var performanceKeys: HeldKeys?
+    private var performanceRetryArmed = false
 
     /// Read by the worker while a split runs (pause / cancel), written on main.
     private let lock = NSLock()
@@ -100,6 +103,11 @@ final class AudioAnalysisCenter: ObservableObject {
         gate.thermal = ProcessInfo.processInfo.thermalState.rawValue
         gate.lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
         sharedGate = gate
+        NotificationCenter.default.addObserver(forName: HeldKeys.changed, object: nil, queue: .main) { [weak self] notification in
+            guard let self, let keys = notification.object as? HeldKeys else { return }
+            self.performanceKeys = keys
+            self.updatePerformanceGate()
+        }
         for name in [ProcessInfo.thermalStateDidChangeNotification, Notification.Name.NSProcessInfoPowerStateDidChange] {
             NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 self?.gate.thermal = ProcessInfo.processInfo.thermalState.rawValue
@@ -268,6 +276,24 @@ final class AudioAnalysisCenter: ObservableObject {
         gate.recording = recording
     }
 
+    /// Live input is independent of transport state. One timer after the final release,
+    /// not one timer per key; the worker observes the same gate between split segments.
+    private func updatePerformanceGate() {
+        let state = performanceKeys?.performanceStatus()
+        let active = state?.active ?? false
+        if gate.performing != active { gate.performing = active }
+        // Also recheck a held key occasionally, so destroying a temporary MIDI source or
+        // switching projects without a release cannot leave background work stuck forever.
+        guard active, !performanceRetryArmed else { return }
+        let delay = state?.resumeAfter ?? HeldKeys.performanceTail
+        performanceRetryArmed = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay + 0.01) { [weak self] in
+            guard let self else { return }
+            self.performanceRetryArmed = false
+            self.updatePerformanceGate()
+        }
+    }
+
     // MARK: The cache's size
 
     var stemCacheBytes: Int64 { index.stemBytes }
@@ -432,9 +458,14 @@ final class AudioAnalysisCenter: ObservableObject {
             self.saveArmed = false
             let snapshot = self.index
             let url = self.indexURL
+            // Rechecking every known file on every save competes with live audio for I/O.
+            // Fingerprint validation still detects stale paths on access.
+            let now = ProcessInfo.processInfo.systemUptime
+            let sweep = !self.gate.performing && !self.gate.playing && !self.gate.recording && now - self.lastPathCleanup >= 300
+            if sweep { self.lastPathCleanup = now }
             self.saver.async {
                 var tidy = snapshot
-                tidy.forgetPaths { !FileManager.default.fileExists(atPath: $0) }
+                if sweep { tidy.forgetPaths { !FileManager.default.fileExists(atPath: $0) } }
                 if let data = try? JSONEncoder().encode(tidy) { try? data.write(to: url, options: .atomic) }
             }
         }

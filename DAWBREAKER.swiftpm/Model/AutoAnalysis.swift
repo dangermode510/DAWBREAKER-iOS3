@@ -306,13 +306,14 @@ struct AnalysisQueue: Equatable {
 struct AnalysisGate: Equatable {
     var playing = false
     var recording = false
+    var performing = false
     /// ProcessInfo.ThermalState raw value: 0 nominal, 1 fair, 2 serious, 3 critical.
     var thermal = 0
     var lowPower = false
 
-    var detectMayRun: Bool { !recording }
+    var detectMayRun: Bool { !recording && !performing }
     func stemsMayRun(urgent: Bool) -> Bool {
-        if recording { return false }
+        if recording || performing { return false }
         if urgent { return thermal < 3 }
         return !playing && thermal < 2 && !lowPower
     }
