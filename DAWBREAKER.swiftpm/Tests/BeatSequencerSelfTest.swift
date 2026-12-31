@@ -753,6 +753,49 @@ import Foundation
             check(s.project == newer, "R SEQ RECORD: stale approval must never overwrite subsequent edits")
         } else { check(false, "R SEQ RECORD: stale-confirmation fixture must have an offer") }
 
+        // Parameter-only row on the stack and one on the kick track. Existing
+        // automation must make Record offer the same explicit replacement choice.
+        s.cancelSequencerRecording()
+        let trackTarget = AutomationTarget.pan
+        let mainTarget = AutomationTarget.volume
+        var auto = BeatAutoRow(name: "Pan", trackID: kickID,
+                              target: .parameter(key: trackTarget.stepKey, label: "PAN", low: -1, high: 1))
+        auto.values = [0: 0, 4: 1]
+        var stackAuto = BeatAutoRow(name: "Volume", trackID: main,
+                                   target: .parameter(key: mainTarget.stepKey, label: "VOLUME", low: -60, high: 6))
+        stackAuto.values = [0: 0.5]
+        let originalAuto = AutomationLane(target: .volume, points: [AutomationPoint(beat: 4, value: -12),
+                                                                   AutomationPoint(beat: 16, value: -24)])
+        s.edit("Automation record-test setup") { p in
+            p.transport.loopEnabled = true
+            p.transport.loopStartBeats = 8; p.transport.loopEndBeats = 12
+            p.update(main) { t in
+                t.sequencer?.autoRows = [auto, stackAuto]
+                t.automation = [originalAuto]; t.automationMode = .read
+            }
+            p.update(kickID) { t in t.regions = []; t.automationMode = .read }
+            p.update(snareID) { t in t.regions = [] }
+        }
+        let beforeAutomation = s.project
+        s.recordSequencerPatterns(mainID: main)
+        if let capture = s.sequencerRecordOffer {
+            check(capture.automationOverlapCount == 1 && s.project == beforeAutomation
+                  && capture.automation[main]?.count == 1 && capture.automation[kickID]?.count == 1,
+                  "R SEQ RECORD: parameter rows participate in the same inert overlap choice")
+            s.finishSequencerRecording(capture, choice: .replaceRange)
+            let after = s.project
+            let lane = after.track(main)?.lane(for: .volume)
+            check(lane?.id == originalAuto.id && lane?.value(atBeat: 8) == -27
+                  && lane?.value(atBeat: 12) == originalAuto.value(atBeat: 12)
+                  && after.track(kickID)?.lane(for: .pan)?.value(atBeat: 8) == -1
+                  && after.track(main)?.sequencer?.autoRows == [auto, stackAuto],
+                  "R SEQ RECORD: bake matching parameter automation, preserve original outside and source steps")
+            s.undo()
+            check(s.project == beforeAutomation, "R SEQ RECORD: automation and MIDI capture undo together")
+            s.redo()
+            check(s.project == after, "R SEQ RECORD: automation and MIDI capture redo together")
+        } else { check(false, "R SEQ RECORD: prior track automation must trigger explicit replacement") }
+
         // Retaining a loop's outside pieces must keep original source phase and the exact
         // replacement boundary even when the remainder is less than an interactive trim.
         let loop = Region(kind: .midi, name: "Repeat", startBeats: 0, lengthBeats: 16,
