@@ -1,4 +1,4 @@
-name: Note trims, Smart Grid and Spatial glass regression
+name: Note trims, Smart Grid and Spatial rendering regression
 on:
   push:
     branches: [feature/note-edge-inward-trim]
@@ -12,6 +12,12 @@ on:
       - 'DAWBREAKER.swiftpm/UI/AnalogKit.swift'
       - 'DAWBREAKER.swiftpm/UI/SpatialShell.swift'
       - 'DAWBREAKER.swiftpm/UI/RootView.swift'
+      - 'DAWBREAKER.swiftpm/Model/NativeFace*.swift'
+      - 'DAWBREAKER.swiftpm/UI/NativeFaceView.swift'
+      - 'DAWBREAKER.swiftpm/UI/PrismInstancesPage.swift'
+      - 'DAWBREAKER.swiftpm/UI/FaceSpectrum.swift'
+      - 'DAWBREAKER.swiftpm/UI/SpatialFXScreens.swift'
+      - 'tools/analyzer-color/**'
       - 'tools/theme/**'
       - 'tools/snapzoom/**'
       - 'tools/rollnoteedge/**'
@@ -35,3 +41,5 @@ jobs:
       - run: python3 tools/theme/flat_check.py
       - run: sh tools/theme/check.sh
       - run: sh tools/snapzoom/check.sh
+      - run: python3 tools/analyzer-color/check.py
+      - run: sh tools/analyzer-color/check.sh
