@@ -10,6 +10,11 @@ swiftc=${1:-${SWIFTC:-swiftc}}
 case "$swiftc" in */native/swiftc) ;; *) export DAW_SWIFTC="$swiftc"; swiftc="$here/../native/swiftc" ;; esac   # links the native C++ core
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
+# Native renderer entry directly: full-region and short high-pitch loops, repeat
+# direction and arbitrary callback partitions, separately from the golden voices.
+"${CXX:-clang++}" -std=c++20 -O2 -ffp-contract=off -Wall -Wextra -Werror \
+    -I "$app/Native" "$here/loop-bounds.cpp" "$app/Native/QSVoice.cpp" -o "$work/loop-bounds"
+"$work/loop-bounds"
 sh "$here/../paramdisplay/lift.sh" "$app" > "$work/paramdisplay.swift"
 sed -n '/cat > "\$work\/stubs.swift"/,/^SWIFT$/p' "$here/../kit/check.sh" | sed '1d;$d' > "$work/stubs.swift"
 sed -n '/^cat >> "\$work\/stubs.swift" <<.SWIFT.$/,/^SWIFT$/p' "$here/../plugindsp/check.sh" | sed '1d;$d' >> "$work/stubs.swift"
