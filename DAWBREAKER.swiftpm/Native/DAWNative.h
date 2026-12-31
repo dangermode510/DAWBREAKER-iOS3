@@ -807,7 +807,8 @@ typedef struct DAWSuperSampler {
     double lastRate, lastStrength;
     long lastQuality;
     bool lastAA, lastRecon;
-    // The control rate's values.
+    // The control rate's values and remaining host frames until its next tick.
+    long controlFramesRemaining;
     double rateNow;
     float bitsStep, driveGain;
     float peakIn, peakOut;
