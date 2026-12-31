@@ -161,7 +161,7 @@ enum KeyFocusSelfTest {
               "R ROLL KEYS: Shift-I inverts the selected notes and leaves every other note alone")
         s.undo()
 
-        // ⌘T ⌘J ⌃M ⌘R ⇧\ through the session, each one undo step (R ROLL KEYS).
+        // ⌘T ⌘J ⌃M ⌘R ⌥⇧\ through the session, each one undo step (R ROLL KEYS).
         func notesNow() -> [MidiNote] { s.project.track(two)?.region(rid)?.notes ?? [] }
         let start = s.project.track(two)?.region(rid)?.startBeats ?? 0
         let count0 = notesNow().count
@@ -191,7 +191,31 @@ enum KeyFocusSelfTest {
         check(notesNow().count == count0, "R ROLL KEYS: one undo takes the repeat out")
         s.selectedNoteIDs = [legato[0].id]
         s.extendNoteEndsToNextChord(regionID: rid, trackID: two)
-        check(notesNow().first { $0.id == legato[0].id }?.lengthBeats == 1, "R ROLL KEYS: ⇧\\ extends the note end to the next chord")
+        check(notesNow().first { $0.id == legato[0].id }?.lengthBeats == 1, "R ROLL KEYS: ⌥⇧\\ extends the note end to the next chord")
+        s.undo()
+        // The two inward edge commands must preserve every other note and undo as one edit.
+        let chordTrim = [MidiNote(pitch: 65, startBeats: 1, lengthBeats: 2),
+                         MidiNote(pitch: 67, startBeats: 1.25, lengthBeats: 1.25),
+                         MidiNote(pitch: 69, startBeats: 1.5, lengthBeats: 1.75)]
+        s.edit("KF inward trim fixture") { p in p.update(two) { $0.update(region: rid) { r in r.notes += chordTrim } } }
+        let trimIDs = Set(chordTrim.map(\.id)), beforeTrim = notesNow()
+        s.selectedNoteIDs = trimIDs
+        s.trimSelectedNoteEdge(regionID: rid, trackID: two, edge: .start)
+        let inwardStarts = notesNow()
+        check(inwardStarts.filter { trimIDs.contains($0.id) }.allSatisfy { $0.startBeats == 1.5 }
+              && inwardStarts.filter { !trimIDs.contains($0.id) } == beforeTrim.filter { !trimIDs.contains($0.id) },
+              "R ROLL KEYS: Shift-/ aligns selected starts inward and leaves other notes unchanged")
+        s.undo(); check(notesNow() == beforeTrim, "R ROLL KEYS: one undo restores inward starts")
+        s.redo(); check(notesNow() == inwardStarts, "R ROLL KEYS: redo restores inward starts")
+        s.undo()
+        s.selectedNoteIDs = trimIDs
+        s.trimSelectedNoteEdge(regionID: rid, trackID: two, edge: .end)
+        let inwardEnds = notesNow()
+        check(inwardEnds.filter { trimIDs.contains($0.id) }.allSatisfy { $0.endBeats == 2.5 }
+              && inwardEnds.filter { !trimIDs.contains($0.id) } == beforeTrim.filter { !trimIDs.contains($0.id) },
+              "R ROLL KEYS: Shift-backslash aligns selected ends inward and leaves other notes unchanged")
+        s.undo(); check(notesNow() == beforeTrim, "R ROLL KEYS: one undo restores inward ends")
+        s.redo(); check(notesNow() == inwardEnds, "R ROLL KEYS: redo restores inward ends")
         s.undo()
         s.edit("KF legato off") { p in p.update(two) { $0.update(region: rid) { r in r.notes = saved } } }
         s.selectedNoteIDs = []

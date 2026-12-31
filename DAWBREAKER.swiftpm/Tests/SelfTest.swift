@@ -3356,13 +3356,21 @@ enum SelfTest {
             for ppb in [2.0, 5, 8, 16, 30, 60, 120, 240, 480, 2000] { s.pointsPerBeat = ppb; readouts.append(s.arrangementSnapReadout) }
             let bpb = s.beatsPerBar
             if bpb == 4 {
-                check(readouts == ["Line Bar", "Line Bar", "Line 1/2", "Line 1/4", "Line 1/8", "Line 1/16", "Line 1/32", "Line 1/64", "Line 1/128", "Line 1/128 beat"],
+                check(readouts == ["Smart Bar", "Smart Bar", "Smart 1/2", "Smart 1/4", "Smart 1/8", "Smart 1/16", "Smart 1/32", "Smart 1/64", "Smart 1/128", "Smart 1/128 beat"],
                       "R SNAP ZOOM: the Snap readout must follow the zoom (got \(readouts))")
             }
             s.pointsPerBeat = 2
             check(s.arrangementSnapBeats == bpb && s.snapBeat(bpb * 1.4) == bpb, "R SNAP ZOOM: zoomed right out, Line snap must stop at one bar")
             s.pointsPerBeat = 60
             check(abs(s.snapBeat(2.3) - 2.25) < 1e-9, "R SNAP ZOOM: zoomed in, a move must land on the finer snap")
+            s.arrangeSnap = .smartFine
+            check(s.arrangementSnapBeats == 0.125 && s.arrangementSnapReadout == "Fine 1/32"
+                  && abs(s.snapBeat(2.35) - 2.375) < 1e-9,
+                  "R SNAP ZOOM: Smart Fine halves Smart's zoom step and snaps to the nearest fine line")
+            s.pointsPerBeat = 120
+            check(s.arrangementSnapBeats == 0.0625 && s.arrangementSnapReadout == "Fine 1/64",
+                  "R SNAP ZOOM: Fine follows live zoom, not a fixed subdivision")
+            s.pointsPerBeat = 60
             s.arrangeSnap = .cell
             check(s.arrangementSnapReadout == "Cell 1/16", "R SNAP ZOOM: Cell and Line identify their distinct mode while following the same grid")
             s.arrangeSnap = .beat
