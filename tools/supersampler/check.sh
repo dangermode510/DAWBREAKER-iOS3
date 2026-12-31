@@ -12,6 +12,9 @@ swiftc=${1:-${SWIFTC:-swiftc}}
 case "$swiftc" in */native/swiftc) ;; *) export DAW_SWIFTC="$swiftc"; swiftc="$here/../native/swiftc" ;; esac   # links the native C++ core
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
+# Independent exact partition regression against the production renderer.
+"${CXX:-clang++}" -O2 -std=c++17 -ffp-contract=off -I "$app/Native" "$here/control-clock.cpp" "$app/Native/SuperSampler.cpp" -o "$work/control-clock"
+"$work/control-clock"
 sh "$here/../paramdisplay/lift.sh" "$app" > "$work/paramdisplay.swift"
 sed -n "/^cat > \"\$work\/stubs.swift\" <<'SWIFT'$/,/^SWIFT$/p" "$here/../kit/check.sh" | sed '1d;$d' > "$work/stubs.swift"
 awk '/^extension MusicalKey \{/{skip=1} !skip{print} skip&&/^}$/{skip=0}' "$app/Model/Scales.swift" > "$work/Scales.swift"
