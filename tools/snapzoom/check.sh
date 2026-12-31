@@ -35,7 +35,14 @@ has "$roll" 'snap: session.rollSnapValue, grab: moveGrabBeat' "piano roll moves 
 has "$app/Model/Session+Record.swift" 'InputQuantize.start(open.beat, grid: grid)' "recorded MIDI must follow Input Quantize"
 # R SNAP GRID: every window draws its grid at its own snap.
 ruler="$app/UI/TracksRuler.swift"; roll="$app/Editors/RollNoteGrid.swift"; ae="$app/Editors/AudioEditorView.swift"
-has "$tracks" 'GridView(map: live, beatsPerBar: bpb, snap: session.arrangeSnap)' "Tracks grid must follow the Tracks snap"
+python3 - "$tracks" <<'PYGRID'
+import re, sys
+source = open(sys.argv[1]).read()
+# Both real foreground/background grid passes draw the extended map at the same
+# live zoom and snap. No independently calculated backdrop grid.
+calls = re.findall(r"GridView\(map: ArrangementBackdropGeometry\.drawingMap\(live, leading: backdropLeading\),\s*beatsPerBar: bpb, snap: session\.arrangeSnap\)", source)
+assert len(calls) == 2, "Both Tracks grids must follow live Tracks snap and exact viewport translation"
+PYGRID
 has "$tracks" 'RulerView(map: live, beatsPerBar: bpb, snap: session.arrangeSnap' "Tracks ruler must follow the Tracks snap"
 [ "$(grep -c 'SnapGrid.drawStep(snap,' "$ruler")" -eq 2 ] || { echo "FAIL ruler and lane grid must draw at the snap"; exit 1; }
 has "$roll" 'SnapGrid.drawStep(snapBeats: snapStep' "piano roll grid must draw at the roll's snap"
@@ -45,7 +52,11 @@ absent "$roll" 'b += drawStep' "roll grid lines must be whole multiples (triplet
 # R ZOOM LANES: the lanes and headers take the scroll page as a value, so every zoom step
 # rebuilds them (a closure that only read the box kept clips at the old zoom under the cursor).
 has "$tracks" 'pagedArea(fit, page: page)' "the Tracks area must hand the page to the lanes"
-has "$tracks" 'lanes(size: CGSize(width: geo.size.width - headerWidth - 8, height: geo.size.height), fit: fit, page: page)' "the lanes must be built from the page value"
+python3 - "$tracks" <<'PYPAGE'
+import re,sys
+source=open(sys.argv[1]).read()
+assert re.search(r"lanes\(size: CGSize\(width: max\(0, geo\.size\.width - headerWidth - 8\), height: geo\.size\.height\),\s*fit: fit, page: page,\s*backdropLeading: ArrangementBackdropGeometry\.leading\(side: coveredLeading, header: headerWidth \+ 8\),\s*backdropBottom: coveredBottom\)",source), "Tracks lanes must use the same page value and original visible viewport"
+PYPAGE
 [ "$(grep -c 'arrangeScroll.page.value' "$tracks")" -eq 0 ] || { echo "FAIL the Tracks area must not read the page box inside its lanes"; exit 1; }
 
 if command -v swiftc >/dev/null; then
