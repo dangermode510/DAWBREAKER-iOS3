@@ -47,7 +47,7 @@ struct PluginWebFace: View {
     }
 
     var body: some View {
-        PluginWebFaceView(make: make, session: session, crayon: facePalette.crayon && name.uppercased() != "MS26")
+        PluginWebFaceView(make: make, session: session, crayon: facePalette.crayon && name.uppercased() != "MS26", clearFrost: ShellTheme.isSpatial)
             .background(facePalette.crayon && name.uppercased() != "MS26" ? Color(red: 0.98, green: 0.93, blue: 0.84) : Color(red: 0.05, green: 0.07, blue: 0.10))
             .accessibilityElement(children: .contain)
             .accessibilityLabel(name)
@@ -76,13 +76,15 @@ private struct PluginWebFaceView: UIViewRepresentable {
     let make: @MainActor () -> PluginFaceSource
     let session: Session
     let crayon: Bool
+    let clearFrost: Bool
 
     func makeCoordinator() -> PluginWebFaceLink { PluginWebFaceLink(source: make(), session: session) }
     func makeUIView(context: Context) -> PluginFaceHostView {
         context.coordinator.setCrayon(crayon)
+        context.coordinator.setClearFrost(clearFrost)
         return PluginFaceHostView(context.coordinator.makeView())
     }
-    func updateUIView(_ view: PluginFaceHostView, context: Context) { context.coordinator.setCrayon(crayon) }
+    func updateUIView(_ view: PluginFaceHostView, context: Context) { context.coordinator.setCrayon(crayon); context.coordinator.setClearFrost(clearFrost) }
     static func dismantleUIView(_ view: PluginFaceHostView, coordinator: PluginWebFaceLink) {
         view.stop()
         coordinator.stop()
@@ -166,6 +168,7 @@ private final class PluginWebFaceRelay: NSObject, WKScriptMessageHandler {
 final class PluginWebFaceLink: NSObject, WKNavigationDelegate {
     private var initialNavigation = true
     private var crayon = false
+    private var clearFrost = false
     private var pageReady = false
     private let source: PluginFaceSource
     private weak var session: Session?
@@ -268,6 +271,7 @@ final class PluginWebFaceLink: NSObject, WKNavigationDelegate {
         case "ready":
             pageReady = true
             if crayon { run("__dbf.theme(true)") }
+            if clearFrost { run("__dbf.clearFrost(true)") }
             run("__dbf.open(\(PluginFaceWire.expression(source.faceName)))")
         case "params":
             bind(PluginFaceControl.list(m["p"]))
@@ -525,6 +529,12 @@ final class PluginWebFaceLink: NSObject, WKNavigationDelegate {
         guard crayon != next else { return }
         crayon = next
         if pageReady { run("__dbf.theme(\(next ? "true" : "false"))") }
+    }
+
+    func setClearFrost(_ enabled: Bool) {
+        guard clearFrost != enabled else { return }
+        clearFrost = enabled
+        if pageReady { run("__dbf.clearFrost(\(enabled ? "true" : "false"))") }
     }
 
     private func run(_ js: String) { web?.evaluateJavaScript(js, completionHandler: nil) }

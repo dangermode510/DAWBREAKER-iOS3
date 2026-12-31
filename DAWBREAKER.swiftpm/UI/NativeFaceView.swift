@@ -194,6 +194,7 @@ struct NativeFaceRepresentable: UIViewRepresentable {
         view.mover = mover
         view.onHUDChange = onHUDChange
         view.setHUDSolid(reduceTransparency || contrast == .increased)
+        view.setHUDClear(ShellTheme.isSpatial)
         view.setCrayon(facePalette.crayon && source.faceName.uppercased() != "MS26")
         view.setSpatialSpectrum(ShellTheme.isSpatial)
         view.setFaceSuspended(suspended)
@@ -204,6 +205,7 @@ struct NativeFaceRepresentable: UIViewRepresentable {
         view.onHUDChange = onHUDChange
         view.setFaceSuspended(suspended)
         view.setHUDSolid(reduceTransparency || contrast == .increased)
+        view.setHUDClear(ShellTheme.isSpatial)
         view.setCrayon(facePalette.crayon)
         view.setSpatialSpectrum(ShellTheme.isSpatial)
     }
@@ -347,6 +349,14 @@ final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
     func setHUDSolid(_ solid: Bool) {
         guard engine.solidHUDGlass != solid else { return }
         engine.solidHUDGlass = solid
+        dirty = true
+        wake()
+        redraw()
+    }
+
+    func setHUDClear(_ enabled: Bool) {
+        guard engine.clearHUDGlass != enabled else { return }
+        engine.clearHUDGlass = enabled
         dirty = true
         wake()
         redraw()
