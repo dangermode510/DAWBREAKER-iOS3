@@ -20,6 +20,7 @@ enum AutoAnalysisSelfTest {
         backgroundEligibility(check)
         stemRefinement(check)
         gate(check)
+        livePerformance(check)
         plan(check)
         scales(check)
         labels(check)
@@ -189,6 +190,31 @@ enum AutoAnalysisSelfTest {
               "R AUTO ANALYSIS: manual Stem Separation still works on recordings")
     }
 
+    /// Drive the real HeldKeys entry point with a deterministic monotonic clock.
+    static func livePerformance(_ check: (Bool, String) -> Void) {
+        let keys = HeldKeys()
+        keys.deliver = { $0() }
+        check(!keys.performanceStatus(at: 0).active, "R LIVE PERFORMANCE: no input means no delay")
+        keys.note(status: 0x90, data1: 60, data2: 100, now: 1)
+        check(keys.performanceStatus(at: 100).active && keys.performanceStatus(at: 100).resumeAfter == nil,
+              "R LIVE PERFORMANCE: held notes keep background work off even when the transport is stopped")
+        keys.note(status: 0x90, data1: 64, data2: 100, now: 100)
+        keys.note(status: 0x80, data1: 60, data2: 0, now: 101)
+        check(keys.performanceStatus(at: 104).active, "R LIVE PERFORMANCE: partial chord release stays protected")
+        keys.note(status: 0x90, data1: 64, data2: 0, now: 105)
+        check(keys.performanceStatus(at: 106).resumeAfter == 1, "R LIVE PERFORMANCE: grace follows the final release")
+        check(!keys.performanceStatus(at: 107).active, "R LIVE PERFORMANCE: background work can resume")
+        keys.note(status: 0xB0, data1: 1, data2: 50, now: 108)
+        check(!keys.performanceStatus(at: 108).active, "R LIVE PERFORMANCE: ordinary controller traffic does not delay work")
+        keys.note(status: 0x90, data1: 67, data2: 100, now: 110)
+        keys.note(status: 0x90, data1: 67, data2: 100, now: 111)
+        keys.note(status: 0x80, data1: 67, data2: 0, now: 112)
+        check(keys.performanceStatus(at: 114).active, "R LIVE PERFORMANCE: overlapping identical pitches remain held")
+        keys.note(status: 0xB0, data1: 123, data2: 0, now: 115)
+        check(keys.performanceStatus(at: 116).active && !keys.performanceStatus(at: 117).active,
+              "R LIVE PERFORMANCE: panic clears notes with a bounded release tail")
+    }
+
     static func gate(_ check: (Bool, String) -> Void) {
         var g = AnalysisGate()
         check(g.stemsMayRun(urgent: false) && g.detectMayRun, "R AUTO ANALYSIS: stopped and cool, everything may run")
@@ -197,7 +223,13 @@ enum AutoAnalysisSelfTest {
               "R AUTO ANALYSIS: while playing, background splits wait; asked splits and tempo / key run")
         g.playing = false; g.recording = true
         check(!g.stemsMayRun(urgent: true) && !g.detectMayRun, "R AUTO ANALYSIS: nothing runs while recording")
-        g.recording = false; g.thermal = 2
+        g.recording = false; g.performing = true
+        check(!g.detectMayRun && !g.stemsMayRun(urgent: true) && !g.stemsMayRun(urgent: false),
+              "R AUTO ANALYSIS: stopped live keyboard performance holds every analysis job")
+        g.performing = false
+        check(g.detectMayRun && g.stemsMayRun(urgent: false),
+              "R AUTO ANALYSIS: background work resumes after the last live note release")
+        g.thermal = 2
         check(!g.stemsMayRun(urgent: false) && g.stemsMayRun(urgent: true), "R AUTO ANALYSIS: a hot iPad holds background splits")
         g.thermal = 3
         check(!g.stemsMayRun(urgent: true), "R AUTO ANALYSIS: a critically hot iPad holds every split")
