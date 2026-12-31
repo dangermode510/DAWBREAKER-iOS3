@@ -102,6 +102,7 @@ final class DetonatorDSP: KitEffectDSP, KitClockedEffect, KitSidechainDSP {
     private var now: (Double, Double, Double, Double) = (1, 0, 0, 1)
     private var stepOn: (Int, Int, Int, Int) = (-1, -1, -1, -1)
     private var primed = false
+    private var tickRemaining = 0
     private var mixRamp = GainRamp(), outRamp = GainRamp()
     private var shownCutoff: Float = 18_000, shownGate: Float = 1, shownPan: Float = 0, shownDrive: Float = 0
     var latencySamples: Int { 0 }
@@ -113,7 +114,7 @@ final class DetonatorDSP: KitEffectDSP, KitClockedEffect, KitSidechainDSP {
     }
     func reset() {
         svfL.reset(); svfR.reset()
-        beatPos = 0; lastHostBeat = -1; wasPlaying = false; primed = false
+        beatPos = 0; lastHostBeat = -1; wasPlaying = false; primed = false; tickRemaining = 0
         keyArmed = true; wasKeyed = false; keyCooldown = 0; keyEnv = 0; externalKey.clear()
         mixRamp.snap(); outRamp.snap()
     }
@@ -122,7 +123,7 @@ final class DetonatorDSP: KitEffectDSP, KitClockedEffect, KitSidechainDSP {
     @inline(__always) private func target(_ lane: Int, _ beat: Double, _ v: KitValues) -> (value: Double, step: Int) {
         let len = min(max(v.int(Detonator.length(lane)), 1), Detonator.steps)
         let per = Detonator.rateBeats(v.int(Detonator.rate(lane)))
-        let pos = beat / per
+        let pos = beat / per + 1e-9
         let wrapped = pos - floor(pos / Double(len)) * Double(len)
         let s = min(Int(wrapped), len - 1)
         return (v[Detonator.firstStep(lane) + s] / 100, s)
@@ -137,10 +138,14 @@ final class DetonatorDSP: KitEffectDSP, KitClockedEffect, KitSidechainDSP {
         let keyed = externalKey.connected
         if keyed != wasKeyed {
             keyArmed = true; keyCooldown = 0; keyEnv = 0
-            if keyed { beatPos = 0 } else { lastHostBeat = -1 }
+            if keyed { beatPos = 0 } else { lastHostBeat = -1 }; tickRemaining = 0
             wasKeyed = keyed
         }
-        if !keyed, playing, let hb = host?.beat, hb != lastHostBeat || !wasPlaying { beatPos = hb; lastHostBeat = hb }
+        if !keyed, playing, let hb = host?.beat, hb != lastHostBeat || !wasPlaying {
+            // Resync on transport jumps, not every ordinary callback boundary.
+            if !wasPlaying || abs(hb - beatPos) > 1e-6 { beatPos = hb; tickRemaining = 0 }
+            lastHostBeat = hb
+        }
         wasPlaying = playing
         let keyDB: Float
         switch v.int(Detonator.keyThreshold) {
@@ -174,41 +179,48 @@ final class DetonatorDSP: KitEffectDSP, KitClockedEffect, KitSidechainDSP {
             now = (target(0, beatPos, v).value, target(1, beatPos, v).value, target(2, beatPos, v).value, target(3, beatPos, v).value)
             primed = true
         }
+        var drive: Float = 1, makeUp: Float = 1, panL: Float = 1, panR: Float = 1, gate: Float = 1
         var i = 0
         while i < n {
-            var m = min(16, n - i)
-            // The first external hit restarts all lanes; split the 16-sample control slice at
-            // a key edge so the lane's first step begins on that exact sample.
+            // Keep the fixed-rate control clock across callbacks. A key hit is consumed
+            // exactly once, on its own sample, even when it bisects a control slice.
             if keyed {
-                var at = i
-                while at < i + m {
-                    let level = max(externalKey.peak(at, 0, 0), keyDecay * keyEnv)
-                    keyEnv = level
-                    if keyArmed && keyCooldown <= 0 && level >= keyThreshold {
-                        if at != i { m = at - i; break }
-                        beatPos = 0; keyArmed = false; keyCooldown = refractory
-                    } else if level < keyRelease && keyCooldown <= 0 { keyArmed = true }
-                    if keyCooldown > 0 { keyCooldown -= 1 }
-                    at += 1
-                }
+                let level = max(externalKey.peak(i, 0, 0), keyDecay * keyEnv)
+                keyEnv = level
+                if keyArmed && keyCooldown <= 0 && level >= keyThreshold {
+                    beatPos = 0; tickRemaining = 0; keyArmed = false; keyCooldown = refractory
+                } else if level < keyRelease && keyCooldown <= 0 { keyArmed = true }
+                if keyCooldown > 0 { keyCooldown -= 1 }
             }
-            let t0 = target(0, beatPos, v), t1 = target(1, beatPos, v), t2 = target(2, beatPos, v), t3 = target(3, beatPos, v)
-            stepOn = (t0.step, t1.step, t2.step, t3.step)
-            now.0 = t0.value + c.0 * (now.0 - t0.value)
-            now.1 = t1.value + c.1 * (now.1 - t1.value)
-            now.2 = t2.value + c.2 * (now.2 - t2.value)
-            now.3 = t3.value + c.3 * (now.3 - t3.value)
-            // FILTER: the step pulled toward fully open (LOW) or fully closed (other types) by DEPTH.
-            let rest = lowPass ? 1.0 : 0.0
-            let cut = Detonator.cutoff(rest + (now.0 - rest) * depth)
-            svfL.set(cutoff: Float(cut), resonance: res, sampleRate: Float(rate))
-            svfR.set(cutoff: Float(cut), resonance: res, sampleRate: Float(rate))
-            let driveDB = laneOn.1 ? now.1 * driveMax : 0
-            let drive = Float(pow(10, driveDB / 20))
-            let makeUp = drive > 1.001 ? 1 / tanhf(drive) * 1 / drive * min(drive, 1 + (drive - 1) * 0.35) : 1
-            let (pl, pr) = laneOn.2 ? KitMath.pan(Float(now.2)) : (0.707_106_8, 0.707_106_8)
-            let panL = pl * 1.414_213_6, panR = pr * 1.414_213_6
-            let gate = laneOn.3 ? Float(min(max(now.3, 0), 1)) : 1
+            let updateControls = tickRemaining == 0 || i == 0
+            if tickRemaining == 0 {
+                let t0 = target(0, beatPos, v), t1 = target(1, beatPos, v), t2 = target(2, beatPos, v), t3 = target(3, beatPos, v)
+                stepOn = (t0.step, t1.step, t2.step, t3.step)
+                now.0 = t0.value + c.0 * (now.0 - t0.value)
+                now.1 = t1.value + c.1 * (now.1 - t1.value)
+                now.2 = t2.value + c.2 * (now.2 - t2.value)
+                now.3 = t3.value + c.3 * (now.3 - t3.value)
+                tickRemaining = 16
+            }
+            // With a connected key, scan one sample at a time for exact trigger edges.
+            // Coefficients are computed only at a new tick or first sample of a callback
+            // (the cached controls remain constant within the tick).
+            let m = keyed ? 1 : min(tickRemaining, n - i)
+            if updateControls {
+                // FILTER: the step pulled toward fully open (LOW) or fully closed (other types) by DEPTH.
+                let rest = lowPass ? 1.0 : 0.0
+                let cut = Detonator.cutoff(rest + (now.0 - rest) * depth)
+                svfL.set(cutoff: Float(cut), resonance: res, sampleRate: Float(rate))
+                svfR.set(cutoff: Float(cut), resonance: res, sampleRate: Float(rate))
+                let driveDB = laneOn.1 ? now.1 * driveMax : 0
+                drive = Float(pow(10, driveDB / 20))
+                makeUp = drive > 1.001 ? 1 / tanhf(drive) * 1 / drive * min(drive, 1 + (drive - 1) * 0.35) : 1
+                let (pl, pr) = laneOn.2 ? KitMath.pan(Float(now.2)) : (0.707_106_8, 0.707_106_8)
+                panL = pl * 1.414_213_6; panR = pr * 1.414_213_6
+                gate = laneOn.3 ? Float(min(max(now.3, 0), 1)) : 1
+                shownCutoff = laneOn.0 ? Float(cut) : 18_000
+                shownGate = gate; shownPan = laneOn.2 ? Float(now.2) : 0; shownDrive = Float(driveDB)
+            }
             for j in i..<(i + m) {
                 let dl = block.left[j], dr = block.right[j]
                 var l = dl, r = dr
@@ -220,9 +232,8 @@ final class DetonatorDSP: KitEffectDSP, KitClockedEffect, KitSidechainDSP {
                 block.right[j] = (dr + mix * (r - dr)) * out
             }
             beatPos += beatsPerSample * Double(m)
+            tickRemaining -= m
             i += m
-            shownCutoff = laneOn.0 ? Float(cut) : 18_000
-            shownGate = gate; shownPan = laneOn.2 ? Float(now.2) : 0; shownDrive = Float(driveDB)
         }
         svfL.settle(); svfR.settle()
         if !laneOn.0 { stepOn.0 = -1 }

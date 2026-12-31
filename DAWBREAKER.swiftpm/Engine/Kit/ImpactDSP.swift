@@ -81,6 +81,10 @@ final class ImpactDSP: KitEffectDSP {
     /// Each band's peak hold (samples): 0.55 of a period of its lowest note (40 Hz, LOW X, HIGH X).
     private var holds: (Int32, Int32, Int32) = (0, 0, 0)
     private var inPower: Float = 0, outPower: Float = 0, autoDB: Float = 0, powerCoef: Float = 0
+    // Fixed sample-clock updates, independent of render callback sizes.
+    private static let autoStride = 128
+    private var autoCount = 0
+    private var autoGain: Float = 1, autoCoef: Float = 0
     private var mixRamp = GainRamp(), outRamp = GainRamp()
     /// SATURATE's added part through a DC block per side (the TUBE curve leans to one side).
     private var satIn: (Float, Float) = (0, 0), satOut: (Float, Float) = (0, 0)
@@ -96,6 +100,7 @@ final class ImpactDSP: KitEffectDSP {
         func coef(_ s: Double) -> Float { Float(1 - exp(-1 / (s * sampleRate))) }
         fastRise = coef(0.0005); fastFall = coef(0.03); slowRise = coef(0.015)
         powerCoef = coef(1.5); peakFall = coef(0.002)
+        autoCoef = Float(1 - exp(-Double(Self.autoStride) / (0.3 * sampleRate)))
         madeX = (-1, -1); madeLength = -1
         reset()
     }
@@ -104,6 +109,7 @@ final class ImpactDSP: KitEffectDSP {
         for k in 0..<18 { sections[k].reset() }
         for b in 0..<3 { bands[b].reset() }
         inPower = 0; outPower = 0; autoDB = 0
+        autoCount = 0; autoGain = 1
         satIn = (0, 0); satOut = (0, 0)
         mixRamp = GainRamp(); outRamp = GainRamp()
     }
@@ -155,7 +161,7 @@ final class ImpactDSP: KitEffectDSP {
         mixRamp.begin(frames: frames); outRamp.begin(frames: frames)
         let toLin: Float = 0.115_129_25          // ln(10) / 20
         let range = Impact.range
-        let autoGain = autoOn ? expf(autoDB * toLin) : 1
+        if !autoOn { autoDB = 0; autoGain = 1; autoCount = 0 }
 
         for i in 0..<frames {
             let inL = block.left[i], inR = block.right[i]
@@ -197,11 +203,17 @@ final class ImpactDSP: KitEffectDSP {
             let wet = mixRamp.next(), o = outRamp.next()
             block.left[i] = (inL * (1 - wet) + outL * autoGain * wet) * o
             block.right[i] = (inR * (1 - wet) + outR * autoGain * wet) * o
+            if autoOn {
+                autoCount += 1
+                if autoCount == Self.autoStride {
+                    autoCount = 0
+                    if inPower > 1e-9 && outPower > 1e-9 {
+                        let want = min(max(10 * log10f(inPower / outPower), -12), 12)
+                        autoDB += (want - autoDB) * autoCoef
+                        autoGain = expf(autoDB * toLin)
+                    }
+                }
+            }
         }
-        // AUTO GAIN for the next block: the long-term level back to the input's.
-        if autoOn && inPower > 1e-9 && outPower > 1e-9 {
-            let want = min(max(10 * log10f(inPower / outPower), -12), 12)
-            autoDB += (want - autoDB) * min(1, Float(frames) / Float(0.3 * sampleRate))
-        } else if !autoOn { autoDB = 0 }
     }
 }

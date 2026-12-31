@@ -78,6 +78,11 @@ struct ChamberVoice: KitVoice {
     var on = false
     /// Pitch, vibrato and drift move every `sub` samples.
     static let sub = 16
+    // A single control tick and random draw sequence for each voice, regardless
+    // of a host callback's frame count or a MIDI event splitting a callback.
+    private var controlRemaining = 0
+    private var heldPitch: Float = 60
+    private var inc = SIMD8<Float>(repeating: 0.001), subInc = SIMD8<Float>(repeating: 0.0005)
 
     init() {}
     var active: Bool { artic == 2 ? on : env.active }
@@ -85,6 +90,7 @@ struct ChamberVoice: KitVoice {
     mutating func start(note n: Int, velocity: Float, legato: Bool, _ c: KitSynthContext, _ v: KitValues) {
         note = n
         glide.start(n, legato: legato, glide: c.glide, sampleRate: c.sampleRate, always: legato)
+        controlRemaining = 0
         if legato && env.active { return }
         let sr = c.sampleRate
         artic = c.articulation >= 0 ? c.articulation : v.int(Chamber.artic)
@@ -150,13 +156,25 @@ struct ChamberVoice: KitVoice {
         let level = (0.3 + 0.7 * dyn) * c.expression
         var i = from
         while i < to {
-            let n = min(ChamberVoice.sub, to - i)
-            var pitch: Float = 0
-            for _ in 0..<n { pitch = glide.next() }
-            pitch += c.bend
+            if controlRemaining == 0 {
+                for _ in 0..<Self.sub { heldPitch = glide.next() }
+                controlRemaining = Self.sub
+                if artic != 2 {
+                    let vibIn = min(1, max(0, (t - 0.25) / 0.4))
+                    for p in 0..<8 { drift[p] += (noise.fast() * 0.02 - drift[p]) * 0.0005 * Float(Self.sub) }
+                    vibPhase += vibRate * (Float(Self.sub) * dt)
+                    vibPhase.replace(with: vibPhase - 1, where: vibPhase .>= 1)
+                    for p in 0..<8 {
+                        let vib = KitMath.fastSin(vibPhase[p]) * vibDepth * vibIn
+                        inc[p] = min(0.49, KitMath.midiHz(heldPitch + c.bend + detune[p] + drift[p] + vib) * dt)
+                        subInc[p] = inc[p] * 0.5
+                    }
+                }
+            }
+            let n = min(controlRemaining, to - i)
             if artic == 2 {
                 // Pizzicato: a plucked string into the body.
-                let hz = KitMath.midiHz(pitch)
+                let hz = KitMath.midiHz(heldPitch + c.bend)
                 let period = sr / hz
                 let g = powf(10, -3 * period / (0.9 * sr * min(2, 300 / max(hz, 40)))) * 0.5
                 let d = max(2, period - 0.5)
@@ -167,20 +185,10 @@ struct ChamberVoice: KitVoice {
                     pluck.push(g * (y + pluckPrev) + e)
                     pluckPrev = y
                     body(y * 0.5, y * 0.5, bodyAmt, l, r, i + k)
+                    t += dt
                 }
-                if t > 0.05 && abs(pluckPrev) < 1e-5 && pluckLeft == 0 { on = false }
+                if n == controlRemaining && t > 0.05 && abs(pluckPrev) < 1e-5 && pluckLeft == 0 { on = false; return }
             } else {
-                // Each player's pitch: drift, vibrato (fades in after a quarter second), spread.
-                let vibIn = min(1, max(0, (t - 0.25) / 0.4))
-                for p in 0..<8 { drift[p] += (noise.fast() * 0.02 - drift[p]) * 0.0005 * Float(n) }
-                vibPhase += vibRate * (Float(n) * dt)
-                vibPhase.replace(with: vibPhase - 1, where: vibPhase .>= 1)
-                var inc = SIMD8<Float>(repeating: 0), subInc = SIMD8<Float>(repeating: 0)
-                for p in 0..<8 {
-                    let vib = KitMath.fastSin(vibPhase[p]) * vibDepth * vibIn
-                    inc[p] = min(0.49, KitMath.midiHz(pitch + detune[p] + drift[p] + vib) * dt)
-                    subInc[p] = inc[p] * 0.5
-                }
                 let gl = gainL * mainW, gr = gainR * mainW, sl = gainL * subW, srr = gainR * subW
                 let inv = 1 / inc, subInv = 1 / subInc
                 for k in 0..<n {
@@ -196,12 +204,13 @@ struct ChamberVoice: KitVoice {
                         if trem >= 1 { trem -= 1 }
                         amp *= 0.55 + 0.45 * KitMath.fastSin(trem)
                     }
-                    if artic == 4 && t < 0.08 { amp *= 1 + (1 - (t + Float(k) * dt) / 0.08) * 0.8 }
+                    if artic == 4 && t < 0.08 { amp *= 1 + (1 - t / 0.08) * 0.8 }
                     let bowN = bowBP.process(noise.fast(), .bandpass) * bowAmt
                     body((outL + bowN) * amp, (outR + bowN) * amp, bodyAmt, l, r, i + k)
+                    t += dt
                 }
             }
-            t += Float(n) * dt
+            controlRemaining -= n
             i += n
         }
     }
@@ -218,7 +227,13 @@ final class ChamberSynth: KitPolySynth<ChamberVoice> {
     private let roomFX = KitRoom()
     private var faceArtic = -1
     init() { super.init(maxVoices: 24, common: Chamber.common) }
-    override func prepareShared(sampleRate: Double, maximumFrames: Int) { roomFX.prepare(sampleRate: sampleRate) }
+    override func prepareShared(sampleRate: Double, maximumFrames: Int) {
+        roomFX.prepare(sampleRate: sampleRate)
+        // A route/sample-rate reprepare must rebuild the formants even when
+        // the same section remains selected; old delay/filter state is invalid.
+        bodyKey = -1
+        f1.reset(); f2.reset(); f3.reset(); bodyTop.reset()
+    }
     /// Keyswitches: C1 sustain, C#1 staccato, D1 pizzicato, D#1 tremolo, E1 marcato, F1 spiccato.
     override func keyswitch(_ note: Int, _ v: KitValues) -> Bool {
         guard v.on(Chamber.keyswitch), note >= KitKeyswitch.first, note < KitKeyswitch.first + Chamber.articulations.count else { return false }
