@@ -435,6 +435,7 @@ struct SuperSamplerEngine {
         s.fade = 1; s.fadeTarget = 1; s.pendingQuality = -1
         lastPreKey = FilterKey(); lastPostKey = FilterKey(); toneRate = 0; s.lastStrength = -1
         s.rsL.phase = 0; s.rsR.phase = 0.5
+        s.controlFramesRemaining = 0
         firstBlock = true
     }
 
