@@ -53,7 +53,11 @@ fail=0
 rule() { if ! grep -qF "$2" "$app/$1"; then echo "  FAIL $3"; fail=1; fi; }
 rule Engine/MidiTrackPlayer.swift 'playPreview(frames: frames, host: host, framesPerBeat: framesPerBeat, out: out, &n, capacity: capacity)' "the player must play the preview every block, playing or stopped"
 rule Engine/MidiTrackPlayer.swift 'releasePreview(out, &n, capacity: capacity, frame: 0)' "panic / swap must release the preview's notes"
-rule Engine/MidiTrackPlayer.swift 'private var previewClip: Unmanaged<MIDIPreviewClip>?' "the audio thread must hold the clip unretained (never the last owner)"
+rule Engine/MidiTrackPlayer.swift 'private var previewPlayback: Unmanaged<MIDIPreviewPlayback>?' "the audio thread must hold the clip unretained (never the last owner)"
+rule Engine/MidiTrackPlayer.swift 'nativeHeld = clip.hasNative ? MIDIActiveTable' "native preview tables must be allocated before publication, not in the render block"
+rule Engine/MidiTrackPlayer.swift 'playNativePreview(voice, playback: playback' "native voices must not be flattened to note bytes"
+rule Model/LibraryMIDIPreview.swift 'MIDIPreviewClip(fileNotes: notes, nativeControls: file.parts.flatMap' "the file builder must preserve native notes and controller words"
+rule Model/LibraryMIDIPreview.swift 'cacheEventBudget' "bound cached high-resolution performance event memory"
 rule Engine/AudioEngine.swift 'players[trackID]?.preview.set(clip)' "the engine must hand clips to the track's player"
 rule UI/MIDIPatternFolders.swift 'LibraryMIDIPlayKey(url: url)' "MIDI file rows must have the Play key"
 rule UI/LibraryPages.swift 'MIDIFileRowLayout(icon: "music.note.list"' "your own MIDI files must use the shared row (Play key, no cut text)"
