@@ -17,12 +17,12 @@ work=$(mktemp -d)
   echo "import Foundation"
   echo "enum AutomationTarget: Codable, Equatable { case volume }"
   awk '/^enum AutomationCurve /,/^}/' "$app/Engine/AudioGraph.swift" "$app/Model/SpacesRoom.swift"
-  awk '/^struct AutomationPoint: /,/^}/; /^extension AutomationPoint /,/^}/; /^struct AutomationLane: /,/^}/; /^enum AutomationEdit /,/^}/; /^enum AutomationShape: /,/^}/; /^enum AutomationCurveSelfTest /,/^}/' "$app/Model/Automation.swift"
+  awk '/^struct AutomationPoint: /,/^}/; /^extension AutomationPoint /,/^}/; /^struct AutomationLane: /,/^}/; /^enum AutomationEdit /,/^}/; /^enum AutomationShape: /,/^}/; /^enum AutomationCurveSelfTest /,/^}/; /^enum SequencerAutomationSplice /,/^}/; /^enum SequencerAutomationSpliceSelfTest /,/^}/' "$app/Model/Automation.swift"
   awk '/^enum AutomationCopy /,/^}/' "$app/Model/CopyDrag.swift"
 } > "$work/lifted.swift"
 cat > "$work/main.swift" <<'SWIFT'
 import Foundation
-let f = AutomationCurveSelfTest.failures()
+let f = AutomationCurveSelfTest.failures() + SequencerAutomationSpliceSelfTest.failures()
 for m in f { print("  FAIL R AUTOMATION CURVE: " + m) }
 print(f.isEmpty ? "R AUTOMATION CURVE: pass" : "R AUTOMATION CURVE: \(f.count) FAILED")
 exit(f.isEmpty ? 0 : 1)
