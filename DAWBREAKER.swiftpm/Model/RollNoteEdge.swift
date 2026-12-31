@@ -7,6 +7,37 @@ enum RollNoteEdge {
     enum Edge { case start, end }
     static let eps = 1e-7
 
+    /// Shift-/ and Shift-\\ align inward to the selection's actual edges, not the snap grid.
+    /// Keep opposite edges and every note's identity/expression. A selection with no common
+    /// playable span is left untouched (never move, extend or delete a note to align it).
+    static func trimmed(_ notes: [MidiNote], selected: Set<UUID>, edge: Edge) -> [MidiNote] {
+        let picked = notes.filter { selected.contains($0.id) }
+        guard picked.count > 1, picked.allSatisfy({ $0.startBeats.isFinite && $0.endBeats.isFinite
+            && $0.lengthBeats.isFinite && $0.lengthBeats > 0 }),
+              let latestStart = picked.map(\.startBeats).max(),
+              let earliestEnd = picked.map(\.endBeats).min() else { return notes }
+        let target = edge == .start ? latestStart : earliestEnd
+        guard picked.allSatisfy({ n in
+            let length = edge == .start ? n.endBeats - target : target - n.startBeats
+            // Preserve already-short imported notes; do not create zero or subminimum notes.
+            return length > 0 && length >= min(n.lengthBeats, MidiNote.minimumLengthBeats) - eps
+        }) else { return notes }
+        return notes.map { n in
+            guard selected.contains(n.id) else { return n }
+            var out = n
+            switch edge {
+            case .start:
+                guard target > n.startBeats + eps else { return n }
+                out.startBeats = target
+                out.lengthBeats = n.endBeats - target
+            case .end:
+                guard target < n.endBeats - eps else { return n }
+                out.lengthBeats = target - n.startBeats
+            }
+            return out
+        }
+    }
+
     static func aligned(_ notes: [MidiNote], selected: Set<UUID>, edge: Edge,
                         step: Double, songOffset: Double, lower: Double, upper: Double) -> [MidiNote] {
         guard step.isFinite, step > eps, songOffset.isFinite, lower.isFinite,

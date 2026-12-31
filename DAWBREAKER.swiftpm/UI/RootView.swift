@@ -78,6 +78,8 @@ struct RootView: View {
             // A window made full screen by its grabber covers the side panels and the Tracks
             // area too; they keep their state and come back when the grabber is tapped again.
             let full = session.fullScreenDock
+            let frostDocks = paletteWatch.spatial && !paletteWatch.solidGlass &&
+                (session.browserOpen || session.inspectorOpen || session.faderDockOpen || !session.openDocks.isEmpty || full != nil)
             HStack(spacing: 0) {
                 // Library and Inspector are two
                 // pages of ONE fixed-width slot, drawn as a rounded glass card. Switching
@@ -124,6 +126,9 @@ struct RootView: View {
                         if full == nil && (!compact || session.visibleCompactDock == nil) {
                             TracksAreaView()
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                // Leave the actual arrangement crisp; only windows transmit
+                                // the shared passive wash from the workspace behind them.
+                                .background { if frostDocks { ShellBackdrop() } }
                                 .keyFocusArea(.tracks)
                                 .tourSpot(.tracksArea)
                         }
@@ -134,6 +139,7 @@ struct RootView: View {
                                 dockBar(title: editorTitle, dock: .editor, close: { session.editorOpen = false }, grabber: true, column: geo.size.height)
                                 EditorPaneView().frame(height: full == .editor ? fullHeight : (layout[.editor] ?? 0)).clipped().dawMenuClip().contentShape(Rectangle())
                             }
+                            .background { if paletteWatch.spatial { MenuGlass(blursBackdrop: false) } }
                             .keyFocusArea(.editor)
                             .tourSpot(.editorWindow)
                             .transition(.dockWindow)
@@ -152,6 +158,7 @@ struct RootView: View {
                                         .frame(height: full == .plugins ? fullHeight : (layout[.plugins] ?? 0))
                                         .clipped().dawMenuClip().contentShape(Rectangle())
                                 }
+                                .background { if paletteWatch.spatial { MenuGlass(blursBackdrop: false) } }
                                 .tourSpot(.pluginsWindow)
                                 .transition(.dockWindow)
                                 .zIndex(2)
@@ -196,6 +203,13 @@ struct RootView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background {
+                if frostDocks {
+                    DockArrangementBackdrop(scroll: session.arrangeScroll,
+                                            tracks: session.project.arrangeTracks,
+                                            originY: TracksAreaView.barsHeight(punch: session.project.transport.punchEnabled))
+                }
+            }
             // Side panels slide in from the left and back out; the Tracks area glides to make room.
             // A tab swap does not animate the whole arrangement again.
             .motion(.panel, open: session.browserOpen || session.inspectorOpen)

@@ -7,9 +7,10 @@ import Foundation
 // A "step" is a sixteenth note (¼ beat in 4/4), as in a step sequencer.
 //   Main    piano roll and audio editor: follow the Tracks area's snap (the main snap). A fixed
 //           Main (a step, beat or bar value) also sets Input Quantize for recorded MIDI.
-//   Line    the nearest grid line the current zoom draws (adaptive: pinch or trackpad-spread and
+//   Smart   the nearest grid line the current zoom draws (adaptive: pinch or trackpad-spread and
 //           it walks Bar → 1/2 → 1/4 → 1/8 → 1/16 → … → 1/128 beat; zoomed further out than one
 //           bar per line it stays on Bar)
+//   Fine    half the current Smart grid step, snapped to the nearest of those lines
 //   Cell    the same zoom grid, but an event goes to the START of the cell it falls in (never
 //           the next line to the right)
 //   (none)  free placement (1/960-beat ticks)
@@ -19,8 +20,8 @@ import Foundation
 /// least `minimumSpacing` points apart, from 4 bars down to 1/128 of a BEAT (user's call:
 /// four times finer than the 1/128 note).
 enum ZoomGrid {
-    /// Initial Tracks zoom: Line and Cell resolve to a 1/16 note.
-    /// Both continue to follow the visible zoom after the user changes it.
+    /// Initial Tracks zoom: Smart and Cell resolve to a 1/16 note; Smart Fine to 1/32.
+    /// All adaptive modes continue to follow the visible zoom after the user changes it.
     static let initialPointsPerBeat = 56.0
     static let finest = 1.0 / 128         // beats
     static let minimumSpacing = 14.0      // points between grid lines
@@ -41,7 +42,7 @@ enum ZoomGrid {
 
 /// The grid lines each window draws follow its own Snap: pick 1/4 step and the lines close up
 /// to a sixteenth of a beat, 1/3 beat and they fall on the triplets, Beat or Bar and the finer
-/// lines go. Line (Smart) and Cell keep the zoom's grid. A snap finer than can be drawn at the
+/// lines go. Smart and Cell keep the zoom's grid; Smart Fine draws half steps when visible. A snap finer than can be drawn at the
 /// zoom (lines under `minimumSpacing` apart), or None, falls back to the zoom's own grid; a snap
 /// coarser than a bar (2 or 4 bars) still draws every bar. Pure; checked by tools/snapzoom.
 enum SnapGrid {
@@ -124,7 +125,7 @@ final class PlayheadCatch {
 }
 
 enum SnapValue: String, CaseIterable, Codable, Identifiable {
-    case main, line, cell, none
+    case main, line, smartFine, cell, none
     case quarterStep, halfStep, step, sixthStep, thirdStep
     case halfBeat, beat, sixthBeat, thirdBeat
     case bar, twoBars, fourBars
@@ -134,7 +135,8 @@ enum SnapValue: String, CaseIterable, Codable, Identifiable {
     var label: String {
         switch self {
         case .main: return "Main"
-        case .line: return "Line"
+        case .line: return "Smart"
+        case .smartFine: return "Fine"
         case .cell: return "Cell"
         case .none: return "(none)"
         case .quarterStep: return "1/4 step"
@@ -149,6 +151,16 @@ enum SnapValue: String, CaseIterable, Codable, Identifiable {
         case .bar: return "Bar"
         case .twoBars: return "2 bars"
         case .fourBars: return "4 bars"
+        }
+    }
+
+    /// Full names in the shared menu; compact labels keep the toolbar readouts legible.
+    /// Preserve the existing Codable raw values ("line", "cell") for saved projects.
+    var menuLabel: String {
+        switch self {
+        case .line: return "Smart (Zoom)"
+        case .smartFine: return "Smart Fine (Zoom)"
+        default: return label
         }
     }
 
@@ -175,7 +187,7 @@ enum SnapValue: String, CaseIterable, Codable, Identifiable {
         let values: [SnapValue]
         var id: String { title }
     }
-    static let adaptive: [SnapValue] = [.line, .cell, .none]
+    static let adaptive: [SnapValue] = [.line, .smartFine, .cell, .none]
     static let menuGroups: [MenuGroup] = [
         MenuGroup(title: "Steps", values: [.quarterStep, .halfStep, .step]),
         MenuGroup(title: "Step Triplets", values: [.sixthStep, .thirdStep]),
@@ -186,12 +198,12 @@ enum SnapValue: String, CaseIterable, Codable, Identifiable {
 
     static let tick = 1.0 / 960
 
-    /// Line and Cell follow the zoom; the rest are fixed sizes.
-    var followsZoom: Bool { self == .line || self == .cell }
+    /// Smart, Smart Fine and Cell follow the zoom; the rest are fixed sizes.
+    var followsZoom: Bool { self == .line || self == .smartFine || self == .cell }
     /// A fixed length (a step, beat or bar value): the only snaps Input Quantize follows.
     var isFixed: Bool { !followsZoom && self != .main && self != .none }
     /// Where every snap menu starts (Tracks area, piano roll, audio editor; new songs too):
-    /// Line, the grid line the zoom draws.
+    /// Smart (stored as Line), the grid line the zoom draws.
     static let smartDefault: SnapValue = .line
 
     /// The setting a window really uses: Main stands for the Tracks area's snap.
@@ -217,8 +229,8 @@ enum SnapValue: String, CaseIterable, Codable, Identifiable {
         return (to - from) * grid
     }
 
-    /// What the Snap readout shows: the name, and for Line / Cell the value the zoom has made them
-    /// ("Line 1/16", "Cell Bar"); a fixed snap shows its own name.
+    /// What the Snap readout shows: the name and, for adaptive snaps, the current zoom value
+    /// ("Smart 1/16", "Fine 1/32", "Cell Bar"); a fixed snap shows its own name.
     func readout(beatsPerBar: Double, lineBeats: Double) -> String {
         followsZoom ? label + " " + ZoomGrid.label(beats(beatsPerBar: beatsPerBar, lineBeats: lineBeats), beatsPerBar: beatsPerBar) : label
     }
@@ -232,19 +244,20 @@ enum SnapValue: String, CaseIterable, Codable, Identifiable {
     }
 
     /// Input Quantize grid for recorded MIDI: the main snap's length when it is a fixed value,
-    /// nil (played timing kept) for Line, Cell and (none).
+    /// nil (played timing kept) for Smart, Smart Fine, Cell and (none).
     func inputQuantizeBeats(beatsPerBar: Double) -> Double? {
         isFixed ? beats(beatsPerBar: beatsPerBar, lineBeats: beatsPerBar) : nil
     }
 
     /// Grid size in beats. `lineBeats` is the grid line the view currently draws; `main`
-    /// resolves to the Tracks area's snap before calling this. Line and Cell are the same size
-    /// (they differ in where an event lands, `place`).
+    /// resolves to the Tracks area's snap before calling this. Smart and Cell share size;
+    /// Smart Fine halves it, retaining nearest-line placement (not Cell's floor).
     func beats(beatsPerBar: Double, lineBeats: Double) -> Double {
         // The adaptive snaps never go coarser than one bar, even when the grid draws 2 or 4 bars.
         let line = min(lineBeats, beatsPerBar)
         switch self {
         case .main, .line, .cell: return line
+        case .smartFine: return line / 2
         case .none: return SnapValue.tick
         case .quarterStep: return 0.25 / 4
         case .halfStep: return 0.125

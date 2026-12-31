@@ -925,7 +925,7 @@ enum PaletteSelfTest {
                 var p = ColorPalette.make(id, tone: tone); p.spatial = true
                 let label = "\(id.name) \(tone.name) Spatial"
                 for behind in [PaletteRGB(r: 1, g: 1, b: 1), PaletteRGB(r: 0, g: 0, b: 0)] {
-                    let window = behind.mixed(with: p.popoverRGB, SpatialLook.windowOpacity(p))
+                    let window = behind.mixed(with: SpatialLook.smokeRGB(p), SpatialLook.windowOpacity(p))
                     let pane = window.mixed(with: p.panelRGB, SpatialLook.paneOpacity(p))
                     let key = window.mixed(with: p.controlRGB, SpatialLook.paneOpacity(p))
                     if PaletteRGB.contrast(p.textSecondaryRGB, pane) < 4.5 { f.append("Palette \(label): secondary text below 4.5:1 on a pane over a window") }
@@ -945,7 +945,7 @@ enum PaletteSelfTest {
             }
             for (label, p) in shells {
                 for behind in [PaletteRGB(r: 1, g: 1, b: 1), PaletteRGB(r: 0, g: 0, b: 0), PaletteRGB(hex: 0xE0302A)] {
-                    let menu = behind.mixed(with: p.popoverRGB, SpatialLook.contextMenuOpacity(p))
+                    let menu = behind.mixed(with: SpatialLook.smokeRGB(p), SpatialLook.contextMenuOpacity(p))
                     let lit = menu.mixed(with: p.controlRGB, DAWMenuLook.litCover(p))
                     if PaletteRGB.contrast(p.textPrimaryRGB, menu) < 7 { f.append("Palette \(label): primary text below 7:1 in a menu") }
                     if PaletteRGB.contrast(p.textSecondaryRGB, menu) < 4.5 { f.append("Palette \(label): secondary text below 4.5:1 in a menu") }

@@ -71,7 +71,7 @@ struct AudioEditorView: View {
                 }
             }
         }
-        .background(Hardware.surround)
+        .background(Hardware.windowContent)
         .onAppear { arrive() }
         .onChange(of: trackID) { _ in arrive() }
         .alert("Region name", isPresented: $showRename) {
@@ -1032,7 +1032,7 @@ private struct AEGrid: View {
 
     var body: some View {
         Canvas { ctx, size in
-            ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Hardware.glass))
+            ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Hardware.windowWell))
             let ppb = model.pointsPerBeat
             // Lines at the editor's own snap (Smart: the zoom's grid), each a whole multiple of
             // the step so triplet lines never drift (Model/Snap.swift, SnapGrid).

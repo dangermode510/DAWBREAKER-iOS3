@@ -8,7 +8,8 @@ import UIKit
 // No raised cap, directional lighting, bevel or shadow on controls. The same control geometry
 // and semantic palette roles serve every window; real vintage faces keep their own materials.
 // Controls remain cheap painted alpha. Smoked Glass is one native material layer only
-// for overlapping shell windows; sibling docks use the same pigment over the static canvas.
+// for overlapping shell windows; fixed docks use the same pigment over one passive
+// blurred project-arrangement backing shared by the workspace.
 
 enum SpatialLook {
     // Reduce Transparency or Increase Contrast (`solidGlass`): every pane, groove and window is
@@ -24,17 +25,29 @@ enum SpatialLook {
     }
     /// A knob's groove lets more through.
     static func wellOpacity(_ p: ColorPalette) -> Double { p.solidGlass ? 1 : (p.isLight ? 0.50 : 0.58) }
-    /// Smoked Glass tint: one shared window/popover cover. The native thin material
-    /// diffuses the arrangement behind; these conservative pigment values also keep
-    /// unplated labels readable over a bright backdrop or a paint-only fallback.
-    static func windowOpacity(_ p: ColorPalette) -> Double { p.solidGlass ? 1 : (p.isLight ? 0.84 : p.id == .graphite ? 0.95 : 0.87) }
+    /// Neutral smoke preserves colour from the music behind the glass instead of
+    /// layering an almost-opaque grey plate over the native material. Light Spatial
+    /// tones keep their own pigment; other themes and accessibility fallback stay solid.
+    static func smokeRGB(_ p: ColorPalette) -> PaletteRGB {
+        p.spatial && !p.solidGlass && !p.isLight ? PaletteRGB(hex: 0x000000) : p.popoverRGB
+    }
+    /// Even without native blur the dark neutral tint keeps text readable over white.
+    /// Use one cover, not a second raised pane behind the surface. White needs more cover
+    /// than Grey because its secondary ink is lighter.
+    static func windowOpacity(_ p: ColorPalette) -> Double {
+        if !p.spatial { return p.solidGlass ? 1 : (p.isLight ? 0.84 : p.id == .graphite ? 0.95 : 0.87) }
+        return p.solidGlass ? 1 : (p.isLight ? (p.tone == .white ? 0.84 : 0.78) : 0.73)
+    }
     static func menuOpacity(_ p: ColorPalette) -> Double { windowOpacity(p) }
     /// Every app-drawn menu and context menu (UI/DAWMenu.swift, 2026-12-22): frosted glass in
     /// every theme. Thicker than a popover's body because its rows' text sits straight on it, with
     /// no plate of its own: the work behind shows as a soft tint, and a red clip under a row never
     /// takes its text below 7:1 (PaletteSelfTest: over white, black and a red clip; graphite's
     /// lighter popover needs the most cover).
-    static func contextMenuOpacity(_ p: ColorPalette) -> Double { p.solidGlass ? 1 : (p.isLight ? 0.84 : p.id == .graphite ? 0.95 : 0.90) }
+    static func contextMenuOpacity(_ p: ColorPalette) -> Double {
+        if !p.spatial { return p.solidGlass ? 1 : (p.isLight ? 0.84 : p.id == .graphite ? 0.95 : 0.90) }
+        return p.solidGlass ? 1 : (p.isLight ? 0.84 : 0.78)
+    }
     /// The one thin frost over the backdrop (2026-12-08): the canvas colour at this cover, painted
     /// once by `ShellBackdrop`. The toolbar, ruler, tracks, Inspector and editor share it.
     /// Library, Fader, Quick Track and Mixer each paint a single MenuGlass over the same
@@ -144,11 +157,69 @@ struct ShellBackdrop: View {
     }
 }
 
+// MARK: - Fixed dock backdrop
+
+/// The docked windows reflow the editable arrangement, so the actual clips are
+/// not physically behind those windows. Render one passive, full-workspace wash
+/// from the current project's real clip geometry and colors. No duplicate track
+/// views, waveforms, gestures, meters or transport clock. The foreground Tracks
+/// area covers this wash, keeping the original interactive grid and clips crisp.
+struct DockArrangementBackdrop: View {
+    @ObservedObject var scroll: ArrangeScroll
+    let tracks: [Track]
+    let originY: CGFloat
+
+    var body: some View {
+        let map = scroll.map
+        let scrollY = CGFloat(scroll.y)
+        let tracks = self.tracks
+        let followsTrackColor = AppSettings.shared.regionColor == .asTrackColor
+        // This wash is sampled only behind stationary docks. It follows scrolling
+        // and edits, but never samples the audio/transport timeline.
+        Canvas { context, size in
+            guard size.width > 0, size.height > 0,
+                  map.pointsPerBeat.isFinite, map.pointsPerBeat > 0 else { return }
+            let blurRadius: CGFloat = 14
+            let bounds = CGRect(origin: .zero, size: size)
+            let bleed = bounds.insetBy(dx: -2 * blurRadius, dy: -2 * blurRadius)
+            var blurred = context
+            blurred.addFilter(.blur(radius: blurRadius))
+            blurred.drawLayer { layer in
+                var top = originY - scrollY
+                var visibleClips = 0
+                for track in tracks {
+                    let h = CGFloat(track.laneHeight)
+                    guard h.isFinite, h > 0 else { continue }
+                    let y = top
+                    top += h + 2
+                    if y > bleed.maxY || visibleClips >= 512 { break }
+                    guard y + h >= bleed.minY else { continue }
+                    for region in track.regions {
+                        guard visibleClips < 512 else { break }
+                        let x = map.x(region.startBeats)
+                        let w = map.width(region.lengthBeats)
+                        guard x.isFinite, w.isFinite, w > 0 else { continue }
+                        let rect = CGRect(x: x, y: y + 3, width: w, height: max(1, h - 6)).intersection(bleed)
+                        guard !rect.isNull, !rect.isEmpty else { continue }
+                        let color = followsTrackColor ? track.color.color : (region.color ?? track.color).color
+                        layer.fill(Path(roundedRect: rect, cornerRadius: 5),
+                                   with: .color(color.opacity(region.muted ? 0.13 : 0.88)))
+                        visibleClips += 1
+                    }
+                }
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
 // MARK: - Floating windows
 
 /// The approved Smoked Glass material (Option 1), shared by all shell surfaces.
-/// Only actual overlapping windows need backdrop sampling. Docked sibling panes
-/// have the shared canvas behind them, so use identical pigment without sampling.
+/// Actual overlapping windows sample their surroundings through the native material.
+/// Fixed sibling panes share the passive blurred arrangement backdrop instead of
+/// each running a separate compositor blur.
 /// No blur on controls, no additional clocks/animations, no changes to the audio thread.
 struct SmokedGlassSurface<S: Shape>: View {
     let shape: S
@@ -167,7 +238,7 @@ struct SmokedGlassSurface<S: Shape>: View {
                 ZStack {
                     if blursBackdrop { shape.fill(.thinMaterial) }
                     if let pigment { shape.fill(pigment.opacity(cover)) }
-                    else { shape.fill(palette.popover.opacity(cover)) }
+                    else { shape.fill(SpatialLook.smokeRGB(palette).color.opacity(cover)) }
                 }
             } else {
                 if let pigment { shape.fill(pigment) }

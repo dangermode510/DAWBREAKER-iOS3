@@ -199,7 +199,9 @@ enum ShortcutTable {
         Shortcut(.editing, "Align and Extend Note Ends (piano roll)", "]", .shift, label: "Shift-]"),
         Shortcut(.editing, "Invert selected notes (piano roll)", "i", .shift, label: "Shift-I"),
         Shortcut(.editing, "Trim Note End to Remove Overlaps (piano roll)", "\\", label: "\\"),
-        Shortcut(.editing, "Extend Ends to Next Chord (piano roll)", "\\", .shift, label: "Shift-\\"),
+        Shortcut(.editing, "Align and Trim Note Starts (piano roll)", "/", .shift, label: "Shift-/"),
+        Shortcut(.editing, "Align and Trim Note Ends (piano roll)", "\\", .shift, label: "Shift-\\"),
+        Shortcut(.editing, "Extend Ends to Next Chord (piano roll)", "\\", [.option, .shift], label: "Opt-Shift-\\"),
         Shortcut(.editing, "Split Notes at Playhead (piano roll)", "t", .command, label: "Cmd-T"),
         Shortcut(.editing, "Join Selected Regions (across tracks: mono or stereo mixdown)", "j", .command, label: "Cmd-J"),
         Shortcut(.editing, "Join Selected Notes (piano roll)", "j", .command, label: "Cmd-J"),
@@ -440,6 +442,10 @@ struct ShortcutLayer: View {
         case "Align and Extend Note Starts (piano roll)", "Align and Extend Note Ends (piano roll)":
             guard !showOpen, session.keyFocus == .editor, let (rid, tid) = editingRegion else { return }
             session.alignSelectedNoteEdge(regionID: rid, trackID: tid, edge: s.name == "Align and Extend Note Starts (piano roll)" ? .start : .end)
+        case "Align and Trim Note Starts (piano roll)", "Align and Trim Note Ends (piano roll)":
+            guard !showOpen, !showSettings, !session.projectsPageShowing, session.keyFocus == .editor,
+                  let (rid, tid) = editingRegion else { return }
+            session.trimSelectedNoteEdge(regionID: rid, trackID: tid, edge: s.name == "Align and Trim Note Starts (piano roll)" ? .start : .end)
         case "Extend Ends to Next Chord (piano roll)":
             if let (rid, tid) = editingRegion { session.extendNoteEndsToNextChord(regionID: rid, trackID: tid) }
             else { session.flash("OPEN THE PIANO ROLL (E) TO TRIM NOTE ENDS") }

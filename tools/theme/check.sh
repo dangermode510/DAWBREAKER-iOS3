@@ -115,7 +115,10 @@ grep -q "func libraryRow(height: CGFloat, fill: Color = Hardware.listRow)" UI/Li
 n=$(grep -n "libraryRow(height: [0-9]*, fill: .*Hardware.panel)" UI/*.swift | wc -l)
 [ "$n" -eq 0 ] && ok || bad "no Library row paints the solid panel ($n)"
 grep -q "\.blur(\|ultraThinMaterial" UI/LibraryLook.swift UI/TracksHeaderRow.swift && bad "the new glass is painted (no blur)" || ok
-grep -q "\.blur(" UI/SpatialShell.swift && bad "Spatial paints its frost (no .blur)" || ok
+# Exactly one graphics-context blur for the shared passive dock backing. No View.blur
+# or duplicated native material layers.
+n=$(grep -c 'blurred.addFilter(.blur(radius:' UI/SpatialShell.swift || true)
+[ "$n" -eq 1 ] && grep -q 'struct DockArrangementBackdrop: View' UI/SpatialShell.swift && ok || bad "one passive arrangement blur"
 grep -q "\.shadow(color" UI/SpatialShell.swift && bad "Spatial's shadows are shape-style (no .shadow view modifier)" || ok
 grep -q "TimelineView\|RestingTimeline\|DisplayClock" UI/SpatialShell.swift && bad "Spatial's glass and backdrop never redraw with the clock" || ok
 grep -q "} else if paletteWatch.spatial && !onFace {" UI/Neumorphism.swift && ok || bad "every soft surface draws glass in Spatial, except on a 500-series face"
@@ -130,8 +133,10 @@ grep -q "var face: ColorPalette = make(" UI/Palette.swift && ok || bad "the 500-
 # Reduce Transparency / Increase Contrast: Spatial's glass goes solid, Increase Contrast adds a clear edge.
 grep -q "p.solidGlass = UIAccessibility.isReduceTransparencyEnabled || UIAccessibility.isDarkerSystemColorsEnabled" UI/Palette.swift && ok || bad "Spatial reads Reduce Transparency / Increase Contrast"
 grep -q "reduceTransparencyStatusDidChangeNotification, UIAccessibility.darkerSystemColorsStatusDidChangeNotification" UI/Palette.swift && ok || bad "Spatial redraws when Reduce Transparency / Increase Contrast change"
-n=$(grep -c "p.solidGlass ? 1 :" UI/SpatialShell.swift || true)
-[ "$n" -eq 6 ] && grep -q 'static func menuOpacity(_ p: ColorPalette) -> Double { windowOpacity(p) }' UI/SpatialShell.swift && ok || bad "solid fallback for every glass role; window and popover share the pigment table ($n direct roles)"
+for role in paneOpacity wellOpacity windowOpacity contextMenuOpacity plateOpacity headerTint; do
+  grep -A 4 "static func $role(" UI/SpatialShell.swift | grep -q 'p.solidGlass ? 1 :' && ok || bad "$role must keep solid fallback"
+done
+grep -q 'static func menuOpacity(_ p: ColorPalette) -> Double { windowOpacity(p) }' UI/SpatialShell.swift && ok || bad "window and popover share the pigment table"
 grep -q "if p.strongEdges {" UI/SpatialShell.swift && ok || bad "Increase Contrast gives the glass a clear edge"
 grep -q "spatial && !ColorPalette.current.solidGlass ? ColorPalette.current.canvas.opacity(SpatialLook.touchableClear)" UI/Hardware.swift && ok || bad "the workspace is solid under Reduce Transparency"
 # Shell keys respond by brightness only (ShellKeyPress) in both themes.

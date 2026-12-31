@@ -641,6 +641,7 @@ enum FaceAnalyzer {
             band.append(DrawStripPoint(x: x, top: y, bottom: plot.maxY))
         }
         if s.crayon { s.rainbowSpectrum(line, plot: plot, k: k); return }
+        if s.spatialSpectrum { s.frequencySpectrum(line, plot: plot, k: k, fill: fill * 0.55); return }
         s.fadeBand(band, FaceTone.wave, from: fill, to: fill * 0.18, y0: plot.minY, y1: plot.maxY, x0: plot.minX, x1: plot.maxX, slices: 12)
         s.line(line, max(0.8, 0.9 * k), FaceTone.ink.alpha(0.62), round: true, clip: plot)
     }

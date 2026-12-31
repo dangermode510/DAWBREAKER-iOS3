@@ -195,6 +195,7 @@ struct NativeFaceRepresentable: UIViewRepresentable {
         view.onHUDChange = onHUDChange
         view.setHUDSolid(reduceTransparency || contrast == .increased)
         view.setCrayon(facePalette.crayon && source.faceName.uppercased() != "MS26")
+        view.setSpatialSpectrum(ShellTheme.isSpatial)
         view.setFaceSuspended(suspended)
         return view
     }
@@ -204,6 +205,7 @@ struct NativeFaceRepresentable: UIViewRepresentable {
         view.setFaceSuspended(suspended)
         view.setHUDSolid(reduceTransparency || contrast == .increased)
         view.setCrayon(facePalette.crayon)
+        view.setSpatialSpectrum(ShellTheme.isSpatial)
     }
     static func dismantleUIView(_ view: NativeFaceHostView, coordinator: Void) { view.stop() }
 }
@@ -358,6 +360,14 @@ final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
         metal.crayonPaper = on
         words.crayon = on
         words.setNeedsDisplay()
+        dirty = true
+        wake()
+        redraw()
+    }
+
+    func setSpatialSpectrum(_ enabled: Bool) {
+        guard engine.spatialSpectrum != enabled else { return }
+        engine.spatialSpectrum = enabled
         dirty = true
         wake()
         redraw()

@@ -170,7 +170,7 @@ private struct BeatSequencerWindow: View {
         }
         .padding(.horizontal, 12)
         .frame(height: G.titleHeight)
-        .background(paletteWatch.panel)
+        .background(Hardware.windowPlate)
         .contentShape(Rectangle())
         .gesture(mover.gesture(.move))
         .accessibilityElement(children: .contain)

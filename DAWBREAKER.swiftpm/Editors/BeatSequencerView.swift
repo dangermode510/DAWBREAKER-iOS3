@@ -213,7 +213,7 @@ struct BeatSequencerView: View {
                 .clipped()
             }
             .padding(.top, 6)
-            .background(palette.panel)
+            .background(palette.spatial && !palette.solidGlass ? palette.panel.opacity(SpatialLook.touchableClear) : palette.panel)
             // Drops anywhere else on the sequencer: sounds and folders add lanes; plug-ins go to the
             // stack's main (Audio FX on the sum).
             .onDrop(of: BeatFileDrop.types, isTargeted: nil) { providers, _ in
@@ -246,7 +246,7 @@ struct BeatSequencerView: View {
             }
         } else {
             Text("This stack has no step sequencer.").font(.system(size: 12)).foregroundStyle(palette.textSecondary)
-                .frame(maxWidth: .infinity, maxHeight: .infinity).background(palette.panel)
+                .frame(maxWidth: .infinity, maxHeight: .infinity).background(palette.spatial && !palette.solidGlass ? palette.panel.opacity(SpatialLook.touchableClear) : palette.panel)
         }
     }
 
@@ -343,7 +343,7 @@ struct BeatSequencerView: View {
                     }
                 }
                 .reportsScrollMotion(.sequencer)
-                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(palette.well))
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(palette.spatial && !palette.solidGlass ? palette.well.opacity(SpatialLook.wellOpacity(palette)) : palette.well))
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(StepFace.hairline(palette), lineWidth: 1))
                 if let row = velocityRow(rows) {
@@ -1474,7 +1474,7 @@ struct BeatSequencerView: View {
             Spacer(minLength: 0)
         }
         .frame(height: open ? Self.velocityHeight : 40)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(palette.well))
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(palette.spatial && !palette.solidGlass ? palette.well.opacity(SpatialLook.wellOpacity(palette)) : palette.well))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(StepFace.hairline(palette), lineWidth: 1))
     }
 

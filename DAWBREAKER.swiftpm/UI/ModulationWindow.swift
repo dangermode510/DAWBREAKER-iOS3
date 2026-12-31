@@ -187,7 +187,7 @@ private struct ModSourceCard: View {
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Hardware.panel))
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Hardware.windowPlate))
         .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
             .strokeBorder(picking ? paletteWatch.accent : .clear, lineWidth: 1.5).allowsHitTesting(false))
     }

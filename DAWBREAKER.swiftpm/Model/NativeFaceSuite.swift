@@ -91,6 +91,7 @@ extension NativeFaceEngine {
     func suiteScene(_ size: CGSize, _ p: FaceParams) -> FaceScene {
         var s = FaceScene()
         s.crayon = crayon
+        s.spatialSpectrum = spatialSpectrum
         let L = suiteLayout(size), k = L.k
         hits.removeAll(keepingCapacity: true)
         // The face: a soft fall from the header's grey to the footer's.

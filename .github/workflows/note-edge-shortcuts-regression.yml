@@ -1,0 +1,45 @@
+name: Note trims, Smart Grid and Spatial rendering regression
+on:
+  push:
+    branches: [feature/note-edge-inward-trim]
+  pull_request:
+    paths:
+      - 'DAWBREAKER.swiftpm/Model/RollNoteEdge.swift'
+      - 'DAWBREAKER.swiftpm/Model/Session+Notes.swift'
+      - 'DAWBREAKER.swiftpm/UI/Shortcuts.swift'
+      - 'DAWBREAKER.swiftpm/Tests/KeyFocusSelfTest.swift'
+      - 'DAWBREAKER.swiftpm/Model/Snap.swift'
+      - 'DAWBREAKER.swiftpm/UI/AnalogKit.swift'
+      - 'DAWBREAKER.swiftpm/UI/SpatialShell.swift'
+      - 'DAWBREAKER.swiftpm/UI/RootView.swift'
+      - 'DAWBREAKER.swiftpm/Model/NativeFace*.swift'
+      - 'DAWBREAKER.swiftpm/UI/NativeFaceView.swift'
+      - 'DAWBREAKER.swiftpm/UI/PrismInstancesPage.swift'
+      - 'DAWBREAKER.swiftpm/UI/FaceSpectrum.swift'
+      - 'DAWBREAKER.swiftpm/UI/SpatialFXScreens.swift'
+      - 'tools/analyzer-color/**'
+      - 'tools/theme/**'
+      - 'tools/snapzoom/**'
+      - 'tools/rollnoteedge/**'
+      - 'tools/rollkeys/**'
+      - '.github/workflows/note-edge-shortcuts-regression.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  note-edges:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: swiftc --version
+      - run: sh tools/rollnoteedge/check.sh
+      - run: sh tools/rollkeys/check.sh
+      - run: sh tools/shortcuts/check.sh
+      - run: python3 tools/theme/flat_check.py
+      - run: sh tools/theme/check.sh
+      - run: sh tools/snapzoom/check.sh
+      - run: python3 tools/analyzer-color/check.py
+      - run: sh tools/analyzer-color/check.sh

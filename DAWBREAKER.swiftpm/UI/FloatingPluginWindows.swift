@@ -166,7 +166,7 @@ private struct FloatingPluginWindow: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Hardware.surround)
+            .background(Hardware.windowContent)
         } else {
             PluginWindowView(instanceID: instanceID, chrome: .floating).id(instanceID)
                 // Off: the face stays usable, dimmed so it reads as out of the sound.

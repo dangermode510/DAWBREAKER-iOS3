@@ -9,7 +9,7 @@ import Foundation
 //     name fits its key at every row height the roll zooms to.
 //   • \ = Trim Note End to Remove Overlaps (Model/NoteOverlaps.swift).
 //   • Shift-I = invert the selected notes upside down (NoteFlip), every other note left alone.
-//   • ⌘T split at the playhead, ⌘J join, ⌃M mute, ⌘R repeat, ⇧\ trim to the next note
+//   • ⌘T split at the playhead, ⌘J join, ⌃M mute, ⌘R repeat, ⌥⇧\ trim to the next note
 //     (Model/RollNoteKeys.swift).
 
 enum RollKeysSelfTest {
@@ -84,7 +84,7 @@ enum RollKeysSelfTest {
         noteKeys(check) { p, s, l, v in n(p, s, l, v: v) }
     }
 
-    /// ⌘T ⌘J ⌃M ⌘R ⇧\ (Model/RollNoteKeys.swift).
+    /// ⌘T ⌘J ⌃M ⌘R ⌥⇧\ (Model/RollNoteKeys.swift).
     static func noteKeys(_ check: (Bool, String) -> Void, _ n: (Int, Double, Double, Int) -> MidiNote) {
         func note(_ p: Int, _ s: Double, _ l: Double, v: Int = 100) -> MidiNote { n(p, s, l, v) }
 
@@ -141,30 +141,30 @@ enum RollKeysSelfTest {
               "R ROLL KEYS: ⌘R copies the selection right after itself as new notes")
         check(RollNoteKeys.repeated(bar, selected: [bar[1].id], span: 1).map(\.startBeats) == [2], "R ROLL KEYS: ⌘R copies only the selected notes")
 
-        // ⇧\ trim to the next note.
+        // ⌥⇧\ trim to the next note.
         let gappy = [note(60, 0, 0.5), note(62, 1, 1.5), note(64, 2, 0.25), note(65, 3, 1)]
         let all = Set(gappy.map(\.id))
         let lg = RollNoteKeys.legato(gappy, targets: all)
         check(lg.notes.map(\.lengthBeats) == [1, 1, 1, 1] && lg.count == 3,
-              "R ROLL KEYS: ⇧\\ stretches short notes and cuts long ones to end where the next note starts")
+              "R ROLL KEYS: ⌥⇧\\ stretches short notes and cuts long ones to end where the next note starts")
         check(zip(lg.notes, gappy).allSatisfy { $0.id == $1.id && $0.startBeats == $1.startBeats && $0.pitch == $1.pitch },
-              "R ROLL KEYS: ⇧\\ moves only note ends")
+              "R ROLL KEYS: ⌥⇧\\ moves only note ends")
         check(lg.notes[3].lengthBeats == 1, "R ROLL KEYS: the last note, with nothing after it, stays")
-        check(RollNoteKeys.legato(lg.notes, targets: all).count == 0, "R ROLL KEYS: ⇧\\ again changes nothing")
+        check(RollNoteKeys.legato(lg.notes, targets: all).count == 0, "R ROLL KEYS: ⌥⇧\\ again changes nothing")
         let chord = [note(60, 0, 0.5), note(64, 0.01, 0.5), note(67, 2, 1)]
         check(RollNoteKeys.legato(chord, targets: Set(chord.map(\.id))).notes.prefix(2).map(\.lengthBeats) == [2, 1.99],
               "R ROLL KEYS: a chord's notes all reach the next note, never each other")
         check(RollNoteKeys.legato(gappy, targets: [gappy[0].id]).notes.map(\.lengthBeats) == [1, 1.5, 0.25, 1],
-              "R ROLL KEYS: ⇧\\ changes only the selected notes")
-        // ⇧\\ Extend Ends to Next Chord: a strummed chord (each note a little later than the one
+              "R ROLL KEYS: ⌥⇧\\ changes only the selected notes")
+        // ⌥⇧\\ Extend Ends to Next Chord: a strummed chord (each note a little later than the one
         // before, all inside a 64th of the first) ends as one on the next chord's start.
         let strum = [note(60, 0, 0.5), note(64, 0.03, 0.5), note(67, 0.06, 3), note(62, 2, 1), note(65, 2.03, 1), note(69, 4, 1)]
         let sl = RollNoteKeys.legato(strum, targets: Set(strum.map(\.id))).notes
         check(sl.prefix(3).allSatisfy { abs($0.endBeats - 2) < 1e-9 } && sl[3...4].allSatisfy { abs($0.endBeats - 4) < 1e-9 },
-              "R ROLL KEYS: ⇧\\ ends every note of a chord, strummed too, exactly where the next chord starts")
-        check(sl[5].lengthBeats == 1, "R ROLL KEYS: ⇧\\ leaves the last chord as it is")
+              "R ROLL KEYS: ⌥⇧\\ ends every note of a chord, strummed too, exactly where the next chord starts")
+        check(sl[5].lengthBeats == 1, "R ROLL KEYS: ⌥⇧\\ leaves the last chord as it is")
 
-        // Note trims (Model/NoteTrim.swift): after \ or ⇧\ a note can be shorter than one grid
+        // Note trims (Model/NoteTrim.swift): after \ or ⌥⇧\ a note can be shorter than one grid
         // step or end off the grid. Pressing or dragging its ends must never make it jump.
         check(!NoteTrim.live(dragX: 3, started: false) && NoteTrim.live(dragX: -5, started: false) && NoteTrim.live(dragX: 0, started: true),
               "R ROLL TRIM: a press that has not moved 4 pt trims nothing")

@@ -436,7 +436,7 @@ extension Session {
     var rollSnapValue: SnapValue { editorSnap.resolved(main: arrangeSnap) }
 
     /// Quantize / Nudge / Swing step: the snap, or the grid line when the snap is None.
-    var rollCommandStep: Double { rollSnapBeats < 1.0 / 96 ? rollLineBeats : rollSnapBeats }
+    var rollCommandStep: Double { rollSnapValue == .none ? rollLineBeats : rollSnapBeats }
 
     /// \ in the piano roll (Model/NoteOverlaps.swift): every selected note still sounding when a
     /// later note starts ends where that note begins. One undo step; a chord keeps its notes whole.
@@ -459,6 +459,18 @@ extension Session {
                                           lower: max(0, r.offsetBeats), upper: r.offsetBeats + r.lengthBeats)
         guard result != r.notes else { flash("NOTE EDGE AT LIMIT OR SELECTION CANNOT ALIGN"); return }
         edit(edge == .start ? "Align and Extend Note Starts" : "Align and Extend Note Ends") { p in
+            updateRollRegion(&p, regionID: regionID, trackID: trackID) { $0.notes = result }
+        }
+    }
+
+    /// Align selected starts rightward or selected ends leftward without extending the notes.
+    func trimSelectedNoteEdge(regionID: UUID, trackID: UUID, edge: RollNoteEdge.Edge) {
+        guard !frozenRefuses(channel: trackID, .regions) else { return }
+        let ids = selectedNoteIDs
+        guard !ids.isEmpty, let r = rollRegion(regionID, trackID: trackID) else { flash("SELECT NOTES TO TRIM"); return }
+        let result = RollNoteEdge.trimmed(r.notes, selected: ids, edge: edge)
+        guard result != r.notes else { flash("NOTE EDGES ALREADY ALIGNED OR SELECTION CANNOT TRIM"); return }
+        edit(edge == .start ? "Align and Trim Note Starts" : "Align and Trim Note Ends") { p in
             updateRollRegion(&p, regionID: regionID, trackID: trackID) { $0.notes = result }
         }
     }
@@ -536,7 +548,7 @@ extension Session {
     func repeatSelectedNotes(regionID: UUID, trackID: UUID) {
         let ids = selectedNoteIDs
         guard !ids.isEmpty, let r = rollRegion(regionID, trackID: trackID) else { flash("SELECT NOTES TO REPEAT"); return }
-        let span = RollNoteKeys.repeatSpan(r.notes, selected: ids, step: rollSnapBeats < 1.0 / 96 ? 0 : rollSnapBeats)
+        let span = RollNoteKeys.repeatSpan(r.notes, selected: ids, step: rollSnapValue == .none ? 0 : rollSnapBeats)
         let copies = RollNoteKeys.repeated(r.notes, selected: ids, span: span)
         guard span > 0, !copies.isEmpty else { flash("SELECT NOTES TO REPEAT"); return }
         edit("Repeat Notes") { p in updateRollRegion(&p, regionID: regionID, trackID: trackID) { $0.notes.append(contentsOf: copies) } }
@@ -547,7 +559,7 @@ extension Session {
               : "REPEATED \(RollNoteKeys.count(copies.count))")
     }
 
-    /// ⇧\ Extend Ends to Next Chord (force legato): each selected note ends where the next
+    /// ⌥⇧\ Extend Ends to Next Chord (force legato): each selected note ends where the next
     /// chord starts, longer or shorter; a chord's notes all end together.
     func extendNoteEndsToNextChord(regionID: UUID, trackID: UUID) {
         let ids = selectedNoteIDs

@@ -116,6 +116,13 @@ enum SpatialFXDraw {
         body.addLine(to: CGPoint(x: r.maxX, y: r.maxY))
         body.addLine(to: CGPoint(x: r.minX, y: r.maxY))
         body.closeSubpath()
+        if ShellTheme.isSpatial {
+            clipped.fill(body, with: SpatialSpectrumPaint.shading(in: r, opacity: 0.20))
+            clipped.stroke(path(f.inputSpectrum, r, top: top, bottom: bottom), with: SpatialSpectrumPaint.shading(in: r, opacity: 0.38), lineWidth: 1)
+            clipped.stroke(path(f.outputPeaks, r, top: top, bottom: bottom), with: .color(Color.white.opacity(0.2)), lineWidth: 0.8)
+            clipped.stroke(out, with: SpatialSpectrumPaint.shading(in: r, opacity: 0.9), style: StrokeStyle(lineWidth: 1.4, lineJoin: .round))
+            return
+        }
         clipped.fill(body, with: .linearGradient(Gradient(colors: [accent.opacity(0.45), accent.opacity(0.05)]),
                                                  startPoint: CGPoint(x: 0, y: r.minY), endPoint: CGPoint(x: 0, y: r.maxY)))
         clipped.stroke(path(f.inputSpectrum, r, top: top, bottom: bottom), with: .color(Color.white.opacity(0.35)), lineWidth: 1)
