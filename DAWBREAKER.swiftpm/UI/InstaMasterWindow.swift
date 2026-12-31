@@ -85,10 +85,11 @@ struct InstaMasterWindow: View {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
                         Image(systemName: "wand.and.stars").font(.system(size: 14, weight: .medium)).foregroundStyle(Hardware.accent)
-                        Text("INSTA-MASTER").font(Hardware.label(12)).kerning(1.5).foregroundStyle(Hardware.textPrimary)
+                        Text("INSTA-MASTER").font(Hardware.label(12)).kerning(1.5).foregroundStyle(Hardware.textPrimary).spatialInkPlate(palette)
                         Text(showLine).font(.system(size: 13)).foregroundStyle(Hardware.textSecondary)
                             .lineLimit(1).truncationMode(.tail)
                             .contentTransition(.opacity)
+                            .spatialInkPlate(palette)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         InstaMasterKey(title: "SKIP", action: skip).keyboardShortcut(.cancelAction)
                     }
@@ -136,6 +137,7 @@ struct InstaMasterWindow: View {
                 Text(String(format: "MIX IN %.1f LUFS", heard)).font(Hardware.label(11)).foregroundStyle(Hardware.textSecondary)
             }
         }
+        .spatialInkPlate(palette)
         .accessibilityElement(children: .combine)
     }
 
@@ -189,7 +191,7 @@ struct InstaMasterWindow: View {
     @ViewBuilder private var detail: some View {
         switch run.phase {
         case .failed:
-            Text("Nothing on the master was changed.").font(.system(size: 13)).foregroundStyle(Hardware.textSecondary)
+            Text("Nothing on the master was changed.").font(.system(size: 13)).foregroundStyle(Hardware.textSecondary).spatialInkPlate(palette)
         case .done, .showing:
             // Every plug-in used, then every one left out and why: the recap of engineer mode.
             VStack(alignment: .leading, spacing: 4) {
@@ -201,6 +203,7 @@ struct InstaMasterWindow: View {
                 Text("The whole song is played through, faster than real time. Then engineer mode: each plug-in the song needs opens and is set in front of you.")
                     .font(.system(size: 13)).foregroundStyle(Hardware.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
+                    .spatialInkPlate(palette)
                 ProgressView(value: min(max(progress, 0), 1)).progressViewStyle(.linear).tint(Hardware.accent)
             }
         }
@@ -214,6 +217,7 @@ struct InstaMasterWindow: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(minHeight: 16)
+        .spatialInkPlate(palette)
         .accessibilityElement(children: .combine)
     }
 
