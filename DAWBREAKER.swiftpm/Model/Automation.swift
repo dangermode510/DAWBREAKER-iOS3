@@ -173,9 +173,16 @@ enum SequencerAutomationSplice {
             var out: [AutomationPoint] = []
             func split(_ lo: Double, _ hi: Double, _ vl: Double, _ vh: Double, depth: Int) {
                 let mid = (lo + hi) / 2
-                let error = [0.25, 0.5, 0.75].map { f in
-                    abs(value(lo + (hi - lo) * f) - (vl + (vh - vl) * f))
-                }.max() ?? 0
+                var error: Double = 0
+                let fractions: [Double] = [0.25, 0.5, 0.75]
+                let beatSpan: Double = hi - lo
+                let levelSpan: Double = vh - vl
+                for f in fractions {
+                    let x: Double = lo + beatSpan * f
+                    let linear: Double = vl + levelSpan * f
+                    let delta: Double = value(x) - linear
+                    error = max(error, abs(delta))
+                }
                 guard error > tolerance, depth < 24, mid > lo, mid < hi else { return }
                 let v = value(mid)
                 split(lo, mid, vl, v, depth: depth + 1)
