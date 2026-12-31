@@ -268,7 +268,11 @@ final class ModulationFace: FaceDesign, FaceFed, ModulationGraphGesture {
             for (row, values) in waterfall.enumerated() {
                 let depth = Double(row+1)/Double(max(1,waterfall.count))
                 let ps = values.enumerated().map { plot(g,x:Double($0.offset)/Double(max(1,values.count-1)), y:0.08+depth*0.38+0.5*min(max((Double($0.element)+100)/100,0),1)) }
-                s.line(ps,1*k,accent.alpha(0.10+0.65*depth),clip:g)
+                if s.spatialSpectrum {
+                    s.frequencySpectrum(ps, plot: g, k: k, fill: 0, edge: 0.10+0.65*depth)
+                } else {
+                    s.line(ps,1*k,accent.alpha(0.10+0.65*depth),clip:g)
+                }
             }
             waveform(&s,g,k,accent.alpha(0.35),out:true)
             return [node(g,x:0.51,y:p.norm(id("decay")),hud:0,dx:"predelay",dy:"decay")]
@@ -297,7 +301,7 @@ final class ModulationFace: FaceDesign, FaceFed, ModulationGraphGesture {
                     let db = Double(spectrum.db[i*(spectrum.db.count-1)/(n-1)])
                     let value = min(max((db+100)/100,0),1)
                     let w = g.width/CGFloat(n), h = CGFloat(value)*g.height*0.55
-                    s.fill(CGRect(x:g.minX+CGFloat(i)*w,y:g.maxY-h,width:max(1,w-1*k),height:h),accent.alpha(0.4))
+                    s.fill(CGRect(x:g.minX+CGFloat(i)*w,y:g.maxY-h,width:max(1,w-1*k),height:h),(s.spatialSpectrum ? SpatialSpectrumInk.at(Double(i)/Double(n-1)) : accent).alpha(0.4))
                 }
             }
             let pos = (meter(2) ?? 0) > 0 || p.value(id("gesture")) == 2
@@ -319,8 +323,9 @@ final class ModulationFace: FaceDesign, FaceFed, ModulationGraphGesture {
                 let left = g.minX+CGFloat(i)*width+2*k, bar = max(1,(width-4*k)/2)
                 let inputRect = CGRect(x:left,y:g.maxY-CGFloat(v)*g.height,width:bar,height:CGFloat(v)*g.height)
                 let outputRect = CGRect(x:left+bar,y:g.maxY-CGFloat(out)*g.height,width:bar,height:CGFloat(out)*g.height)
-                s.fill(inputRect,accent.alpha(0.85),clip:g)
-                s.fill(outputRect,ModulationFaces.green.alpha(0.80),clip:g)
+                let hue = SpatialSpectrumInk.hz(hz)
+                s.fill(inputRect,s.spatialSpectrum ? hue.alpha(0.42) : accent.alpha(0.85),clip:g)
+                s.fill(outputRect,s.spatialSpectrum ? hue.alpha(0.9) : ModulationFaces.green.alpha(0.80),clip:g)
                 nodes.append(node(g,x:(Double(i)+0.5)/Double(count),y:0.5,hud:i,dy:"formant"))
             }
             return nodes

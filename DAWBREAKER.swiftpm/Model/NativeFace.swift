@@ -36,6 +36,55 @@ struct FaceInk: Hashable {
     }
 }
 
+/// Shared 20 Hz–20 kHz analyzer palette. Six equal logarithmic bands;
+/// hue encodes frequency only, never amplitude, EQ-band identity or clipping.
+/// The bass starts at a warm vermilion rather than the collision warning's pure red.
+enum SpatialSpectrumInk {
+    static let colors = [FaceInk.rgb(255, 78, 19), FaceInk.rgb(255, 145, 0),
+                         FaceInk.rgb(255, 213, 0), FaceInk.rgb(39, 220, 73),
+                         FaceInk.rgb(0, 196, 246), FaceInk.rgb(31, 115, 255)]
+
+    static func at(_ fraction: Double) -> FaceInk {
+        let x = fraction.isFinite ? min(max(fraction, 0), 1) : 0
+        return colors[min(colors.count - 1, Int(x * Double(colors.count)))]
+    }
+
+    static func hz(_ hz: Double) -> FaceInk {
+        at(log(max(hz, 20) / 20) / log(1000))
+    }
+
+    /// Split a measured trace at the exact frequency boundaries, interpolating
+    /// only their displayed geometry so neither peaks nor bin spacing change.
+    static func segments(_ points: [CGPoint], plot: CGRect) -> [(FaceInk, [CGPoint])] {
+        guard points.count > 1, plot.width > 0 else { return [] }
+        var out: [(FaceInk, [CGPoint])] = []
+        var index = 0
+        for b in colors.indices {
+            let lo = plot.minX + plot.width * CGFloat(b) / CGFloat(colors.count)
+            let hi = plot.minX + plot.width * CGFloat(b + 1) / CGFloat(colors.count)
+            var row: [CGPoint] = []
+            while index + 1 < points.count && points[index + 1].x < lo { index += 1 }
+            var i = index
+            while i + 1 < points.count, points[i].x <= hi {
+                let a = points[i], z = points[i + 1]
+                let l = max(lo, a.x), r = min(hi, z.x)
+                if r >= l, z.x > a.x {
+                    func point(_ x: CGFloat) -> CGPoint {
+                        CGPoint(x: x, y: a.y + (z.y - a.y) * (x - a.x) / (z.x - a.x))
+                    }
+                    if row.isEmpty { row.append(point(l)) }
+                    row.append(point(r))
+                }
+                if z.x >= hi { break }
+                i += 1
+            }
+            index = i
+            if row.count > 1 { out.append((colors[b], row)) }
+        }
+        return out
+    }
+}
+
 /// Theme-only pigments for the existing face scene; never touch parameter geometry or DSP.
 enum CrayonFaceInk {
     static let paper = FaceInk.rgb(250, 236, 211)
@@ -124,6 +173,7 @@ struct FaceText: Equatable {
 struct FaceScene {
     var shapes = DrawList<FaceInk>()
     var crayon = false
+    var spatialSpectrum = false
     var texts: [FaceText] = []
     /// Where the live stereo vectorscope sits (STEREO SPREAD, FINISHER's Imager); nil: none. The
     /// host lays the scope's own view there (UI/StereoFieldScope.swift: Polar Sample, Polar
@@ -185,6 +235,19 @@ struct FaceScene {
             lines(row.map { [$0, CGPoint(x: $0.x, y: plot.maxY)] },
                   max(0.65, 1.25 * k), ink.alpha(0.56), round: true, clip: plot)
             line(row, max(0.8, 1.3 * k), ink, round: true, clip: plot)
+        }
+    }
+
+    /// Paint the measured spectrum behind existing parameter and collision curves.
+    /// Six strips and six edges, no new renderer, timer, FFT or backdrop pass.
+    mutating func frequencySpectrum(_ points: [CGPoint], plot: CGRect, k: CGFloat,
+                                    fill: Double = 0.23, edge: Double = 0.82) {
+        for (ink, row) in SpatialSpectrumInk.segments(points, plot: plot) {
+            if fill > 0 {
+                band(row.map { DrawStripPoint(x: $0.x, top: $0.y, bottom: plot.maxY) },
+                     ink.alpha(fill), clip: plot)
+            }
+            line(row, max(0.8, k), ink.alpha(edge), round: false, clip: plot)
         }
     }
 
@@ -527,6 +590,7 @@ final class NativeFaceEngine {
     /// Solid paint is still the identical neutral HUD; only backdrop transmission changes.
     var solidHUDGlass = false
     var crayon = false
+    var spatialSpectrum = false
     /// The plug-in slot plays (the HUD's ⏻ when the section has no switch of its own).
     var slotOn = true
     /// The loaded preset's name (the suite's preset menu; the host sets it).
@@ -707,6 +771,7 @@ final class NativeFaceEngine {
         if design.suite { return suiteScene(size, p) }
         var s = FaceScene()
         s.crayon = crayon
+        s.spatialSpectrum = spatialSpectrum
         let current = design.hud(hudIndex ?? lastHUD, p)
         footRows = footRowCount(current)
         footOnly = current.controls.isEmpty && footRows > 0

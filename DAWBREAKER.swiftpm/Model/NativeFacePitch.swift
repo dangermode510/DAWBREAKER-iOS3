@@ -109,8 +109,13 @@ final class PhantomFace: FaceDesign, FaceFed {
                     return DrawStripPoint(x: plot.minX + plot.width * (CGFloat(i)+0.5)/56,
                                           top: plot.maxY-plot.height*level, bottom: plot.maxY)
                 }
-                s.band(points, accent.alpha(opacity*0.24), clip: plot)
-                s.line(points.map { CGPoint(x:$0.x,y:$0.top) }, 1.5*k, accent.alpha(opacity), clip: plot)
+                if s.spatialSpectrum {
+                    s.frequencySpectrum(points.map { CGPoint(x:$0.x,y:$0.top) }, plot: plot, k: k,
+                                        fill: opacity*0.24, edge: opacity)
+                } else {
+                    s.band(points, accent.alpha(opacity*0.24), clip: plot)
+                    s.line(points.map { CGPoint(x:$0.x,y:$0.top) }, 1.5*k, accent.alpha(opacity), clip: plot)
+                }
             }
         }
         // The approved face is a waterfall of stacked spectra, not a heat map. A deeper,
@@ -118,6 +123,11 @@ final class PhantomFace: FaceDesign, FaceFed {
         // Never synthesize gaps. Clip all curves to the display and group them into alpha bins.
         var layers = (0..<8).map { DrawLayer(accent.alpha(0.10+Double($0)*0.10),
                                                .stroke(width: max(0.55, 0.8*k), round: false), clip: plot) }
+        var frequencyLayers = s.spatialSpectrum ? (0..<8).map { age in
+            SpatialSpectrumInk.colors.map {
+                DrawLayer($0.alpha(0.10+Double(age)*0.10), .stroke(width: max(0.55, 0.8*k), round: false), clip: plot)
+            }
+        } : []
         var hasLiveSound = false
         for (row, vals) in waterfall.samples.enumerated() where vals.contains(where: { $0.isFinite && $0 > -90 }) {
             hasLiveSound = true
@@ -128,9 +138,22 @@ final class PhantomFace: FaceDesign, FaceFed {
                 return CGPoint(x:plot.minX + plot.width*(CGFloat(i)+0.5)/56,
                                y:base-plot.height*level*0.66)
             }
-            layers[min(7, Int(age*8))].lines.append(points)
+            let ageBand = min(7, Int(age*8))
+            if s.spatialSpectrum {
+                for (ink, row) in SpatialSpectrumInk.segments(points, plot: plot) {
+                    if let band = SpatialSpectrumInk.colors.firstIndex(of: ink) {
+                        frequencyLayers[ageBand][band].lines.append(row)
+                    }
+                }
+            } else {
+                layers[ageBand].lines.append(points)
+            }
         }
-        for layer in layers { s.shapes.add(layer) }
+        if s.spatialSpectrum {
+            for age in frequencyLayers { for layer in age where !layer.lines.isEmpty { s.shapes.add(layer) } }
+        } else {
+            for layer in layers { s.shapes.add(layer) }
+        }
         if !hasLiveSound && !hasHeldSound {
             let prompt = held ? "No spectrum captured · switch to Live and play audio" : "Waiting for audio at this plug-in’s input"
             s.text(prompt, CGPoint(x: plot.midX, y: plot.midY - 28*k), 13*k, .regular, FaceTone.ink2, .center)

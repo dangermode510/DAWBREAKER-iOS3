@@ -435,12 +435,18 @@ final class PrismFace: FaceDesign {
             }
         }
         if mode == 3, isVisible(r.pre) {
-            s.line(points(r.pre), max(0.7, 0.8 * k), FaceTone.ink.alpha(0.22), round: true, clip: plot)
+            // The faint, unfilled input remains distinguishable from the stronger output.
+            if s.spatialSpectrum {
+                s.frequencySpectrum(points(r.pre), plot: plot, k: k, fill: 0, edge: 0.38)
+            } else {
+                s.line(points(r.pre), max(0.7, 0.8 * k), FaceTone.ink.alpha(0.22), round: true, clip: plot)
+            }
         }
         let filled = mode == 1 ? r.pre : r.post
         guard isVisible(filled) else { return }
         let line = points(filled)
         if s.crayon { s.rainbowSpectrum(line, plot: plot, k: k); return }
+        if s.spatialSpectrum { s.frequencySpectrum(line, plot: plot, k: k, fill: 0.20); return }
         s.fadeBand(line.map { DrawStripPoint(x: $0.x, top: $0.y, bottom: plot.maxY) }, FaceTone.wave, from: 0.42, to: 0.08,
                    y0: plot.minY, y1: plot.maxY, x0: plot.minX, x1: plot.maxX, slices: 12)
         s.line(line, max(0.8, 0.9 * k), FaceTone.ink.alpha(0.62), round: true, clip: plot)
