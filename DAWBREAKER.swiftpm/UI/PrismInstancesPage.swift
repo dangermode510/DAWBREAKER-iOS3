@@ -237,6 +237,23 @@ private struct PrismWorkspacePlot: View {
                             context.stroke(trace, with: .color(hue), style: StrokeStyle(lineWidth: 1, lineJoin: .round))
                         }
                     }
+                } else if ShellTheme.isSpatial {
+                    let plot = CGRect(origin: .zero, size: size)
+                    if patch.analyzer == 3 {
+                        context.stroke(line(r.pre.map(Double.init), mapY: ay), with: SpatialSpectrumPaint.shading(in: plot, opacity: 0.38), lineWidth: 0.8)
+                    }
+                    if patch.analyzer > 0 {
+                        let bins = patch.analyzer == 1 ? r.pre : r.post
+                        if bins.count == hz.count {
+                            let trace = line(bins.map(Double.init), mapY: ay)
+                            var body = trace
+                            body.addLine(to: CGPoint(x: size.width, y: size.height))
+                            body.addLine(to: CGPoint(x: 0, y: size.height))
+                            body.closeSubpath()
+                            context.fill(body, with: SpatialSpectrumPaint.shading(in: plot, opacity: 0.20))
+                            context.stroke(trace, with: SpatialSpectrumPaint.shading(in: plot, opacity: 0.82), lineWidth: 0.9)
+                        }
+                    }
                 } else {
                     if patch.analyzer == 1 || patch.analyzer == 3 { context.stroke(line(r.pre.map(Double.init), mapY: ay), with: .color(.gray), lineWidth: 0.8) }
                     if patch.analyzer >= 2 { context.stroke(line(r.post.map(Double.init), mapY: ay), with: .color(.white.opacity(0.65)), lineWidth: 0.8) }

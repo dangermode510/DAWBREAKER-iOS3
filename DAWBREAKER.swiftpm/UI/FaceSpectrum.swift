@@ -50,6 +50,19 @@ final class FaceSpectrumFeed: ObservableObject {
     }
 }
 
+enum SpatialSpectrumPaint {
+    static func shading(in r: CGRect, opacity: Double) -> GraphicsContext.Shading {
+        let count = SpatialSpectrumInk.colors.count
+        let stops = SpatialSpectrumInk.colors.enumerated().flatMap { i, ink in
+            let color = Color(.sRGB, red: ink.r, green: ink.g, blue: ink.b).opacity(opacity)
+            return [Gradient.Stop(color: color, location: CGFloat(i) / CGFloat(count)),
+                    Gradient.Stop(color: color, location: CGFloat(i + 1) / CGFloat(count))]
+        }
+        return .linearGradient(Gradient(stops: stops), startPoint: CGPoint(x: r.minX, y: r.midY),
+                               endPoint: CGPoint(x: r.maxX, y: r.midY))
+    }
+}
+
 /// Draws a spectrum frame: `top` dB at the top of the rect, `bottom` dB at its foot.
 enum FaceSpectrumDraw {
     static func draw(_ ctx: GraphicsContext, _ f: FaceSpectrumFeed.Frame, in r: CGRect, color: Color,
@@ -100,10 +113,16 @@ enum FaceSpectrumDraw {
         // Brighter the louder it is.
         let lift = Double(min(f.energy * 1.6, 1))
         let a = (0.28 + 0.4 * lift) * strength
-        ctx.fill(body, with: .linearGradient(Gradient(colors: [color.opacity(a), color.opacity(a * 0.25)]),
-                                             startPoint: CGPoint(x: r.midX, y: r.minY), endPoint: CGPoint(x: r.midX, y: r.maxY)))
-        ctx.stroke(edge, with: .color(color.opacity((0.18 + 0.3 * lift) * strength)), style: StrokeStyle(lineWidth: 4 + 3 * lift, lineJoin: .round))
-        ctx.stroke(edge, with: .color(color.opacity(0.9 * strength)), style: StrokeStyle(lineWidth: 1.2, lineJoin: .round))
+        if ShellTheme.isSpatial {
+            ctx.fill(body, with: SpatialSpectrumPaint.shading(in: r, opacity: a * 0.65))
+            ctx.stroke(edge, with: SpatialSpectrumPaint.shading(in: r, opacity: (0.18 + 0.3 * lift) * strength), style: StrokeStyle(lineWidth: 4 + 3 * lift, lineJoin: .round))
+            ctx.stroke(edge, with: SpatialSpectrumPaint.shading(in: r, opacity: 0.9 * strength), style: StrokeStyle(lineWidth: 1.2, lineJoin: .round))
+        } else {
+            ctx.fill(body, with: .linearGradient(Gradient(colors: [color.opacity(a), color.opacity(a * 0.25)]),
+                                                 startPoint: CGPoint(x: r.midX, y: r.minY), endPoint: CGPoint(x: r.midX, y: r.maxY)))
+            ctx.stroke(edge, with: .color(color.opacity((0.18 + 0.3 * lift) * strength)), style: StrokeStyle(lineWidth: 4 + 3 * lift, lineJoin: .round))
+            ctx.stroke(edge, with: .color(color.opacity(0.9 * strength)), style: StrokeStyle(lineWidth: 1.2, lineJoin: .round))
+        }
         // Held peaks.
         var held = Path()
         var open = false
