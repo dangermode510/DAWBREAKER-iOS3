@@ -50,6 +50,7 @@ enum MIDIFileSelfTest {
     }
 
     static func run(_ check: (Bool, String) -> Void) {
+        nativeClip(check)
         let near = { (a: Double, b: Double) in abs(a - b) < 1e-6 }
 
         // Format 1.
@@ -139,4 +140,71 @@ enum MIDIFileSelfTest {
         let same = MIDIFileImport.plan(f, fileName: "Song", choice: .importTempo, songTempo: 128, songBeatsPerBar: 3, tempoRange: range)
         check(same.tempo == nil && same.beatsPerBar == nil, "R MIDI FILE: a tempo / meter the song already has is no change")
     }
+    /// Independent synthetic SMF2 bytes, not created by our own writer.
+    static func nativeClip(_ check: (Bool, String) -> Void) {
+        func file(_ words: [UInt32]) -> Data {
+            var bytes = Data("SMF2CLIP".utf8)
+            for word in words {
+                for shift in [24, 16, 8, 0] { bytes.append(UInt8(truncatingIfNeeded: word >> shift)) }
+            }
+            return bytes
+        }
+        let fixture: [UInt32] = [
+            0x00400000, 0x003001E0, 0x00400000, 0xF0200000, 0, 0, 0,
+            0xD0100000, 50_000_000, 0, 0, 0xD0100001, 0x03020800, 0, 0,
+            0x00400000, 0x42923C03, 0xA1237900,
+            0x00400078, 0x42623C00, 0x91234567,
+            0x00400078, 0x42B20100, 0xFEDCBA98,
+            0x004000F0, 0x42823C03, 0x45697900,
+            0x00400168, 0xF0210000, 0, 0, 0
+        ]
+        let data = file(fixture)
+        guard let parsed = try? MIDIFile.parse(data), let part = parsed.parts.first,
+              let note = part.notes.first else {
+            check(false, "R MIDI2 CLIP: read the independent SMF2CLIP fixture"); return
+        }
+        check(parsed.nativeClip && MIDIFile.looksLikeMIDI(data) && parsed.parts.count == 1 && part.channel == 3,
+              "R MIDI2 CLIP: MIDI 2.0 native group/channel")
+        check(note.pitch == 60 && note.startBeats == 0 && note.lengthBeats == 1 &&
+              note.midi2OnWord0 == 0x42923C03 && note.midi2OnWord1 == 0xA1237900 &&
+              note.midi2OffWord0 == 0x42823C03 && note.midi2OffWord1 == 0x45697900,
+              "R MIDI2 CLIP: exact attributes, attack and release velocity")
+        check(part.controls.count == 2 && part.controls.allSatisfy { $0.validProjectValue } &&
+              part.controls.first?.beat == 0.25 && part.controls.last?.beat == 0.5 &&
+              part.controls.first?.umpWord1 == 0x91234567 && part.controls.last?.umpWord1 == 0xFEDCBA98,
+              "R MIDI2 CLIP: per-note pitch and full 32-bit CC")
+        let plan = MIDIFileImport.plan(parsed, fileName: "Native", choice: .importTempo, songTempo: 90,
+                                       songBeatsPerBar: 4, tempoRange: 20...400)
+        check(parsed.openingTempo == 120 && parsed.openingMeter?.numerator == 3 &&
+              plan.clips.first?.lengthBeats == 1.75 && plan.clips.first?.controls == part.controls &&
+              plan.clips.first?.notes == part.notes, "R MIDI2 CLIP: tempo, meter, native project clip and trailing silence")
+        let round = try? MIDIClipFile.encode(notes: part.notes, controls: part.controls,
+                                            lengthBeats: 1.75, tempo: 120, numerator: 3, denominator: 4)
+        let reread = round.flatMap { try? MIDIFile.parse($0) }
+        let n = reread?.parts.first?.notes.first
+        check(n?.midi2OnWord0 == note.midi2OnWord0 && n?.midi2OnWord1 == note.midi2OnWord1 &&
+              n?.midi2OffWord0 == note.midi2OffWord0 && n?.midi2OffWord1 == note.midi2OffWord1 &&
+              n?.lengthBeats == note.lengthBeats && reread?.parts.first?.controls == part.controls &&
+              reread?.endBeats == 1.75, "R MIDI2 CLIP: native words and position survive round trip")
+        let long = try? MIDIClipFile.encode(notes: part.notes, controls: part.controls,
+                                           lengthBeats: 100, tempo: 120, numerator: 3, denominator: 4)
+        check(long.flatMap { try? MIDIFile.parse($0) }?.endBeats == 100,
+              "R MIDI2 CLIP: long DCS gaps use Null UMPs")
+        let legacy: [UInt32] = [0x00400000, 0x003001E0, 0x00400000, 0xF0200000, 0, 0, 0,
+                                0x00400000, 0x21913C64, 0x22943E50,
+                                0x004001E0, 0x21813C40, 0x22843E00,
+                                0x00400000, 0xF0210000, 0, 0, 0]
+        let converted = try? MIDIFile.parse(file(legacy))
+        check(converted?.parts.count == 2 && converted?.parts.first?.notes.first?.velocity == 100 &&
+              converted?.parts.first?.notes.first?.midi2OnWord0 == 0x41913C00 &&
+              converted?.parts.first?.notes.first?.midi2OnWord1 == UInt32(UMPVoice.velocity(100)) << 16,
+              "R MIDI2 CLIP: embedded MIDI 1.0 channel voice converts using the standard scaling")
+        let invalid = [file(Array(fixture.dropLast())), file(fixture + [0]), file([0x00400000, 0x00300000])]
+        check(invalid.allSatisfy { (try? MIDIFile.parse($0)) == nil },
+              "R MIDI2 CLIP: missing end, trailing data and zero TPQ rejected")
+        for i in 0..<data.count { _ = try? MIDIFile.parse(Data(data.prefix(i))) }
+        for i in 8..<data.count { var changed = data; changed[i] ^= 0xFF; _ = try? MIDIFile.parse(changed) }
+        check(true, "R MIDI2 CLIP: every truncation and single-byte corruption stays safe")
+    }
+
 }

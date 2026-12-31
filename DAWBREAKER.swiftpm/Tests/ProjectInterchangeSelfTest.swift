@@ -78,6 +78,50 @@ enum ProjectInterchangeSelfTest {
                   "R IMPORT: repeated imports never overwrite an existing tape")
             check((try? Data(contentsOf: wav)) == originalBytes && (try? Data(contentsOf: midiURL)) == midi,
                   "R IMPORT: source project files untouched")
+            // Embedded AAF uses the real ProjectInterchangeImport preparation and strict
+            // media commit path, not only a metadata parser. Unsupported second lane warns.
+            let aafFile = root.appendingPathComponent("Synthetic.aaf")
+            let aafData = try AAFImportFixture.data()
+            try aafData.write(to:aafFile)
+            let aafBox=Outcome(), aafDone=DispatchSemaphore(value:0), aafTicket=LoadTicket()
+            FileLoading.queue.async {
+                let result = Result { try ProjectInterchangeImport.prepare(aafFile,store:store,ticket:aafTicket) }
+                if aafTicket.isCancelled, case .success(let prepared)=result { prepared.discard() }
+                aafBox.set(result); aafDone.signal()
+            }
+            guard aafDone.wait(timeout:.now()+15) == .success else {
+                aafTicket.cancel(); check(false,"R IMPORT AAF: preparation timed out"); return
+            }
+            guard let aafResult = aafBox.get() else { check(false,"R IMPORT AAF: no preparation result"); return }
+            let aafPrepared = try aafResult.get()
+            defer { aafPrepared.discard() }
+            check(aafPrepared.summary.contains("entire track skipped"),"R IMPORT AAF: unsupported slot explicitly disclosed")
+            let aafURL = try store.importProject(from:aafPrepared.directory,requireAllPackageMedia:true)
+            let aafSong = try store.load(aafURL)
+            check(aafSong.tracks.count==1 && aafSong.audioClips.count==1 && aafSong.tempo==120,
+                  "R IMPORT AAF: audio arrangement saved and reopened")
+            let aafRegions=aafSong.tracks.first?.regions.sorted { $0.startBeats < $1.startBeats } ?? []
+            check(aafRegions.count==2,"R IMPORT AAF: editable independent audio clips")
+            if aafRegions.count==2 {
+                check(abs(aafRegions[0].startBeats-0.02)<1e-9 &&
+                      abs(aafRegions[1].startBeats-Double(1984)/44100*2)<1e-9 &&
+                      abs(aafRegions[0].lengthBeats-0.04)<1e-9 &&
+                      abs(aafRegions[1].lengthBeats-0.02)<1e-9 &&
+                      abs(aafRegions[0].offsetBeats-Double(220)/44100*2)<1e-9 &&
+                      abs(aafRegions[1].offsetBeats-0.06)<1e-9,
+                      "R IMPORT AAF: exact composition and source PCM trims after recall")
+            }
+            if let clip = aafSong.audioClips.first {
+                let local=store.audioFolder.appendingPathComponent(clip.fileName)
+                let decoded=try AVAudioFile(forReading:local)
+                check(!clip.isReferenced && decoded.length==4410 && decoded.fileFormat.sampleRate==44100 &&
+                      decoded.fileFormat.channelCount==2,"R IMPORT AAF: actual embedded PCM staged and playable")
+                let bytes=try Data(contentsOf:local)
+                check(bytes.count==44+4410*6 && bytes.prefix(4)==Data("RIFF".utf8),
+                      "R IMPORT AAF: generated WAV published without mutation")
+            } else { check(false,"R IMPORT AAF: embedded PCM missing") }
+            check((try? Data(contentsOf:aafFile))==aafData,"R IMPORT AAF: source remains untouched")
+
         } catch { check(false, "R IMPORT: \(error.localizedDescription)") }
     }
 }
