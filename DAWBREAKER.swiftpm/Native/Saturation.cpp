@@ -140,3 +140,38 @@ extern "C" void daw_satx_2x(daw_biquad *x1, daw_biquad *x2f, daw_biquad *ap, daw
     for (int j = 0; j < 4; ++j) { x1[j] = a[j]; x2f[j] = b[j]; ap[j] = c[j]; }
     for (int j = 0; j < 3; ++j) dc[j] = d[j];
 }
+
+// Keep the approved transfer curves; only their sampling rate changes.
+extern "C" void daw_edge_2x(const float *soft, float *x2, long frames) {
+    for (long i = 0; i < frames; ++i) {
+        for (long j = 2*i; j < 2*i+2; ++j) {
+            const float x = x2[j], hard = clampF(x, -1.0f, 1.0f);
+            x2[j] = hard + (tanhFast(x) - hard) * soft[i];
+        }
+    }
+}
+extern "C" void daw_over_2x(int diode, float *x2, long frames) {
+    for (long j = 0; j < 2*frames; ++j) {
+        const float x = x2[j];
+        if (diode) {
+            const float c = clampF(x, -1.0f, 1.0f);
+            x2[j] = c * (1.5f - 0.5f*c*c);
+        } else {
+            x2[j] = tanhFast(x + 0.15f) - tanhFast(0.15f);
+        }
+    }
+}
+extern "C" void daw_exciter_2x(float *meanSquare, float k, int warm, float *x2, long frames) {
+    float m = *meanSquare;
+    for (long j = 0; j < 2*frames; ++j) {
+        const float x = x2[j];
+        if (warm) {
+            const float sq = x*x;
+            m += (sq - m)*k;
+            x2[j] = 0.35f*(sq - m);
+        } else {
+            x2[j] = x - tanhFast(x);
+        }
+    }
+    *meanSquare = m;
+}
