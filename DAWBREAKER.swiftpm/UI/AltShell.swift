@@ -395,6 +395,9 @@ struct AltTopBar: View {
                 .accessibilityLabel(st.playing ? "Pause" : "Play")
                 .helpTag(st.playing ? "Pause" : "Play")
             }
+            // Publish the exact Play key bounds, independent of its playing/paused state.
+            // This is geometry only; Add Track never calls togglePlay.
+            .anchorPreference(key: NewTrackPlayAnchorKey.self, value: .bounds) { $0 }
             if plan.has(.record) {
                 Button { session.recordButton() } label: {
                     AltKeyFace(lit: session.takeInProgress, tint: Analog.recordRed.opacity(0.35), width: Self.keyWidth, height: Self.keyHeight, whiteInk: true) {

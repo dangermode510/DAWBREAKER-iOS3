@@ -1131,6 +1131,62 @@ enum BeatGrid {
         return at
     }
 
+    // MARK: Record patterns into the arrangement
+
+    /// Half-open, whole take window. Every audible lane shares its start/end; a lane never
+    /// drifts ahead of the others when a range overlaps an existing clip.
+    struct RecordSpan: Equatable {
+        let start: Double
+        let end: Double
+        var length: Double { end - start }
+
+        func overlaps(start otherStart: Double, end otherEnd: Double) -> Bool {
+            otherStart.isFinite && otherEnd.isFinite && otherEnd > otherStart
+                && otherEnd > start && otherStart < end
+        }
+    }
+
+    /// An enabled Cycle is exact. Without one, Record starts at the bar containing the
+    /// playhead and prints one pattern. A disabled (old) Cycle never supplies the start.
+    static func recordSpan(cycleOn: Bool, cycleStart: Double, cycleEnd: Double,
+                           playhead: Double, patternLength: Double, beatsPerBar: Double,
+                           limit: Double) -> RecordSpan? {
+        guard limit.isFinite, limit > 0, beatsPerBar.isFinite, beatsPerBar > 0 else { return nil }
+        let start: Double, end: Double
+        if cycleOn {
+            start = cycleStart; end = cycleEnd
+        } else {
+            guard playhead.isFinite, patternLength.isFinite, patternLength > 0 else { return nil }
+            start = (max(0, playhead) / beatsPerBar + eps).rounded(.down) * beatsPerBar
+            end = start + patternLength
+        }
+        guard start.isFinite, end.isFinite, start >= 0, end > start, end <= limit else { return nil }
+        return RecordSpan(start: start, end: end)
+    }
+
+    /// Move the whole take together to the earliest bar-aligned free span, checking all
+    /// participating lanes. Sorting once handles overlapping/nested clips without repeatedly
+    /// walking the project, and an impossible destination is explicit.
+    static func nextRecordSpan(_ span: RecordSpan, beatsPerBar: Double, limit: Double,
+                               taken: [(start: Double, end: Double)]) -> RecordSpan? {
+        guard beatsPerBar.isFinite, beatsPerBar > 0, limit.isFinite,
+              span.start.isFinite, span.end.isFinite, span.start >= 0, span.length > 0 else { return nil }
+        var start = (span.start / beatsPerBar - eps).rounded(.up) * beatsPerBar
+        if start < span.start { start += beatsPerBar }
+        let valid = taken.filter { $0.start.isFinite && $0.end.isFinite && $0.end > $0.start }
+            .sorted { $0.start < $1.start }
+        for occupied in valid {
+            guard start + span.length <= limit else { return nil }
+            if occupied.end <= start { continue }
+            if occupied.start >= start + span.length { break }
+            let roundedEnd = (occupied.end / beatsPerBar - eps).rounded(.up) * beatsPerBar
+            // A near-grid but genuinely overlapping clip must still be cleared, not overwritten.
+            start = roundedEnd >= occupied.end ? roundedEnd : roundedEnd + beatsPerBar
+        }
+        guard start + span.length <= limit else { return nil }
+        return RecordSpan(start: start, end: start + span.length)
+    }
+
     /// Where the song is in the looping pattern, in steps (fractional), or nil (the ruler's line).
     /// `stepBeats`: how long a step plays (a 1/8 in HALF TIME).
     static func position(songBeat: Double, start: Double, end: Double, steps: Int, stepBeats: Double = step) -> Double? {

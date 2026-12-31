@@ -50,4 +50,20 @@ let detNoHits = run(DetonatorDSP(), Detonator.ix, settings: detGate, keyAmplitud
 let detHits = run(DetonatorDSP(), Detonator.ix, settings: detGate, keyAmplitude: nil, keySignal: { i in i >= 36_000 && (i - 36_000) % 3000 < 20 ? 0.8 : 0 })
 print("DETONATOR external triggers preserve gate 1 through retrigger: \(detNoHits) / \(detHits)")
 ok = ok && detNoHits > 0 && detHits > 1.25 * detNoHits
+// Both real KitEffectProcessor routes exercise the same source contract as the
+// module receivers. Wet-only tests avoid dry mixing hiding a failed detector.
+for (name,ix,make) in [("halo",Halo.ix,{ HaloDSP() as KitEffectDSP }), ("al",Afterlife.ix,{ AfterlifeDSP() as KitEffectDSP })] {
+    let params = [name + ".duck":24.0,name + ".duckThreshold":-36,name + ".duckRelease":100,name + ".mix":100]
+    let p = KitEffectProcessor(typeID:"danger.sidechain-test", index:ix, dsp:make(), mailbox:KitMailbox(values:ix.defaults))
+    let q = run(make(),ix,settings:params,keyAmplitude:0)
+    let louder = run(make(),ix,settings:params,keyAmplitude:0.8)
+    let neutral = run(make(),ix,settings:params.merging([name+".duck":0]) { _,v in v },keyAmplitude:nil)
+    let dry = params.merging([name+".mix":0]) { _,v in v }
+    let dry0 = run(make(),ix,settings:dry,keyAmplitude:0)
+    let dry1 = run(make(),ix,settings:dry,keyAmplitude:0.8)
+    let pass = p.acceptsSidechain && q > 0 && abs(neutral-q) < 1e-8 &&
+        louder.isFinite && louder < q * 0.1 && dry0 == dry1
+    print("\(name) real host keyed wet ratio \(louder/max(1e-12,q)); dry equality \(dry0==dry1): \(pass ? "PASS" : "FAIL")")
+    ok = ok && pass
+}
 exit(ok ? 0 : 1)

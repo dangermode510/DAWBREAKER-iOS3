@@ -481,7 +481,7 @@ final class SibilModule: ModuleBase, SidechainReceiver {
 
 // MARK: SPACE — studio reverb
 
-final class SpaceModule: ModuleBase {
+final class SpaceModule: ModuleBase, SidechainReceiver {
     override var silentTailSeconds: Double { ReverbTiming.maxSeconds + 1.5 + 0.25 }
     enum I { static let size = 0, decay = 1, predelay = 2, damp = 3, width = 4, mix = 5, type = 6 }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
@@ -545,7 +545,7 @@ final class SpaceModule: ModuleBase {
                 let wl = sizeLP.l.process(k.outL[i]), wr = sizeLP.r.process(k.outR[i])
                 let mix = mixRamp.next()
                 let m = (wl + wr) * 0.5, s = (wl - wr) * 0.5 * width.next()
-                let (wetL, wetR) = reverbReturn!.wet(m + s, m - s, dryL: bl[i], dryR: br[i])
+                let (wetL, wetR) = reverbWet(m + s, m - s, dryL: bl[i], dryR: br[i], frame: i)
                 bl[i] = lerp(bl[i], wetL, mix); br[i] = lerp(br[i], wetR, mix)
             }
             done += n
@@ -745,7 +745,7 @@ final class OverModule: ModuleBase {
 
 // MARK: SPRING — spring reverb
 
-final class SpringModule: ModuleBase {
+final class SpringModule: ModuleBase, SidechainReceiver {
     override var silentTailSeconds: Double { ReverbTiming.maxSeconds + 1.5 + 0.25 }
     enum I { static let tension = 0, decay = 1, tone = 2, mix = 3, predelay = 4, input = 5, tank = 6 }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
@@ -802,7 +802,7 @@ final class SpringModule: ModuleBase {
             let sum = (springs[0].read(delayBase + wobble) + springs[1].read(delayBase * 1.13 - wobble) + springs[2].read(delayBase * 1.27)) / 3
             fbL = lp.process(sum)
             let wet = thin.process(lerp(fbL, band.process(fbL) * 2, 0.4))
-            let (wetL, wetR) = reverbReturn!.wet(wet, wet, dryL: b.left[i], dryR: b.right[i])
+            let (wetL, wetR) = reverbWet(wet, wet, dryL: b.left[i], dryR: b.right[i], frame: i)
             b.left[i] = lerp(b.left[i], wetL, mix); b.right[i] = lerp(b.right[i], wetR, mix)
         }
     }
@@ -810,7 +810,7 @@ final class SpringModule: ModuleBase {
 
 // MARK: PLATE — plate reverb
 
-final class PlateModule: ModuleBase {
+final class PlateModule: ModuleBase, SidechainReceiver {
     override var silentTailSeconds: Double { ReverbTiming.maxSeconds + 1.5 + 0.25 }
     enum I { static let decay = 0, predelay = 1, damp = 2, width = 3, mix = 4, input = 5, output = 6 }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
@@ -872,7 +872,7 @@ final class PlateModule: ModuleBase {
                 let l = bl[i] * g, r = br[i] * g
                 let wl = bright.l.process(k.outL[i]), wr = bright.r.process(k.outR[i])
                 let m = (wl + wr) * 0.5, s = (wl - wr) * 0.5 * width.next()
-                let (wetL, wetR) = reverbReturn!.wet(m + s, m - s, dryL: bl[i], dryR: br[i])
+                let (wetL, wetR) = reverbWet(m + s, m - s, dryL: bl[i], dryR: br[i], frame: i)
                 bl[i] = lerp(l, wetL, mix) * og; br[i] = lerp(r, wetR, mix) * og
             }
             done += n

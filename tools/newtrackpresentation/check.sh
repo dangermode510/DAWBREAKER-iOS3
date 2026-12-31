@@ -1,5 +1,6 @@
 #!/bin/sh
-# Centered New Track and the four requested dock bodies. Pure fit/transition rules
+# Centered New Track from the actual transport Play key and four requested dock bodies.
+# Pure fit/transition rules
 # use their production Swift definitions; verify all UI wiring with the actual source.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -31,6 +32,24 @@ for w in widths { for h in heights {
         check(viewport.contains(safe), "safe viewport")
         check(safe.minY >= min(h / 2, top + 16), "top safe")
         check(abs(center.x - w / 2) < 0.001, "centered horizontally")
+        // Model measured transport keys at the top of compact and regular viewports.
+        // The unrelated Add Track button farther down or across must never be used.
+        let play = CGRect(x: min(126, w / 2 - 18), y: top + 4, width: 36, height: 36)
+        let addTrack = CGRect(x: w - 50, y: min(h - 44, top + 80), width: 36, height: 36)
+        let playOrigin = NewTrackPresentationFit.origin(play, in: viewport, fallback: center)
+        let collapsedHalfHeight = h * NewTrackPresentationFit.collapseScale / 2
+        let expectedPlayY = min(max(play.midY, collapsedHalfHeight), h - collapsedHalfHeight)
+        check(abs(playOrigin.x - play.midX) < 0.001 && abs(playOrigin.y - expectedPlayY) < 0.001,
+              "measured Play key center, edge-clamped only if the tiny card would extend outside")
+        check(playOrigin != CGPoint(x: addTrack.midX, y: addTrack.midY), "never Add Track center")
+        check(NewTrackPresentationFit.origin(nil, in: viewport, fallback: center) == center, "safe center without Play anchor")
+        for closing in [false, true] {
+            let delta = NewTrackPresentationFit.offset(from: center, to: playOrigin)
+            let t = NewTrackPresentationFit.transform(progress: 0, displacement: delta)
+            check(abs(center.x + t.offset.width - playOrigin.x) < 0.001
+                  && abs(center.y + t.offset.height - playOrigin.y) < 0.001,
+                  closing ? "reverse collapses to Play center" : "opening starts at Play center")
+        }
         for preferredHeight in [CGFloat(250), 690, 1200] {
             let height = min(preferredHeight, safe.height)
             let final = CGRect(x: center.x - width / 2, y: center.y - height / 2, width: width, height: height)
@@ -53,7 +72,7 @@ for w in widths { for h in heights {
                         check(closing ? t.scale <= last + 0.0001 : (step == 0 || t.scale >= last - 0.0001), "monotonic motion")
                         check(t.alpha >= 0 && t.alpha <= 1, "bounded alpha")
                         last = t.scale
-                        if step == (closing ? 10 : 0) { check(abs(c.x - source.x) < 0.001 && abs(c.y - source.y) < 0.001, "actual + origin") }
+                        if step == (closing ? 10 : 0) { check(abs(c.x - source.x) < 0.001 && abs(c.y - source.y) < 0.001, "actual Play origin") }
                         if step == (closing ? 0 : 10) { check(abs(c.x - center.x) < 0.001 && abs(c.y - center.y) < 0.001, "actual center") }
                     }
                 }
@@ -83,8 +102,24 @@ assert '.background(Hardware.workspace)' not in mixer
 assert 'MixerStripScroller(' in mixer and '.equatable()' in mixer
 assert new.count('.background(MenuGlass())') == 1
 assert '.popover(isPresented: $open, arrowEdge: .leading)' not in new
-assert '.anchorPreference(key: NewTrackAnchorKey.self' in new
-assert '.overlayPreferenceValue(NewTrackAnchorKey.self)' in root
+# Anchor ownership is critical: the play control (not either Add Track trigger) publishes
+# its real bounds, then the root resolves that one anchor for both directions.
+top_bar = (app/'AltShell.swift').read_text()
+transport = top_bar.split('private func transport(_ plan:', 1)[1].split('private var playModeKey:', 1)[0]
+play = transport.split('PlayStateReader(clock.state)', 1)[1].split('if plan.has(.record)', 1)[0]
+assert 'Button { session.togglePlay() }' in play
+assert play.count('.anchorPreference(key: NewTrackPlayAnchorKey.self, value: .bounds) { $0 }') == 1
+assert top_bar.count('.anchorPreference(key: NewTrackPlayAnchorKey.self') == 1
+assert 'newTrackTrigger' not in play, 'Play still only starts/stops transport'
+add = new.split('struct NewTrackButton<', 1)[1].split('enum NewTrackPresentationFit', 1)[0]
+assert 'trigger.wrappedValue = UUID()' in add and 'togglePlay' not in add
+assert '.anchorPreference' not in add, 'Add Track remains trigger only, never anchor'
+assert (app/'TracksAreaView.swift').read_text().count('NewTrackButton {') >= 2, 'both Add Track entry points'
+assert '.overlayPreferenceValue(NewTrackPlayAnchorKey.self) { playAnchor in' in root
+assert 'NewTrackPresentation(trigger: $newTrackTrigger, playAnchor: playAnchor,' in root
+assert 'NewTrackPresentationFit.origin(playAnchor.map { geo[$0] }' in new
+assert 'NewTrackAnchorKey' not in top_bar + new + root
+assert '.transition(transition(source: source, center: center, viewport: geo.size))' in new
 assert 'if reduceMotion { return .opacity }' in new
 assert 'active: NewTrackAnchorMotion(progress: 0' in new and 'identity: NewTrackAnchorMotion(progress: 1' in new
 assert '.accessibilityHidden(newTrackTrigger != nil)' in root
@@ -103,7 +138,7 @@ assert 'SmokedGlassSurface(shape: Rectangle()' in glass and 'SpatialLook.menuOpa
 assert 'blursBackdrop: blursBackdrop' in glass
 shared=(app/'SpatialShell.swift').read_text().split('struct SmokedGlassSurface',1)[1].split('private struct WindowBodyFill',1)[0]
 assert 'palette.spatial && !palette.solidGlass' in shared and 'if blursBackdrop { shape.fill(.thinMaterial) }' in shared
-assert 'shape.fill(palette.popover.opacity(cover))' in shared
+assert 'shape.fill(SpatialLook.smokeRGB(palette).color.opacity(cover))' in shared
 assert 'shape.fill(palette.popover)' in shared
 assert 'MenuGlass(blursBackdrop: false)' in (app/'TrackInspectorPanel.swift').read_text()
 for file in [new, root, mixer, glass]:

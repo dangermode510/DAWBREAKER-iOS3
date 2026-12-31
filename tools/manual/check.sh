@@ -16,14 +16,14 @@ python3 - "$root" "$pdf" "$work" <<'PY'
 import hashlib, pathlib, re, shutil, subprocess, sys
 root, pdf, work = map(pathlib.Path, sys.argv[1:])
 raw = pdf.read_bytes()
-# Exact PDF supplied by the owner for this edition (including its provenance manifest).
-assert len(raw) == 273451
-assert hashlib.sha256(raw).hexdigest() == 'ec4d7ed9f22b4b2047c5c974094731b94868b8c48c9eb56a2f685398202735db'
+# Owner's original manual with Build 320 searchable update supplement.
+assert len(raw) == 273119
+assert hashlib.sha256(raw).hexdigest() == 'ea355fbf6ab16a62ae55b495ad795ca81fb38c0952b53e20543483d198a2d271'
 assert raw.startswith(b'%PDF-') and raw.rstrip().endswith(b'%%EOF')
-assert len(re.findall(rb'/Type\s*/Page\b', raw)) == 76
-assert len(re.findall(rb'/Subtype\s*/Link\b', raw)) == 42
+assert len(re.findall(rb'/Type\s*/Page\b', raw)) == 82
+assert len(re.findall(rb'/Subtype\s*/Link\b', raw)) == 44
 assert b'/JavaScript' not in raw and b'/OpenAction' not in raw and b'/URI' not in raw
-print('User Manual: exact 76-page PDF and 42 internal links verified')
+print('User Manual: exact 82-page PDF and 44 internal links verified')
 
 app = root/'DAWBREAKER.swiftpm'
 settings = (app/'UI/SettingsWindow.swift').read_text()

@@ -722,6 +722,10 @@ typedef struct DAWHalo {
 } DAWHalo;
 
 void daw_halo_run(DAWHalo *h, float *left, float *right, long n);
+/// External key is borrowed for this call only. Connected short buffers read silence beyond
+/// keyFrames; two nil pointers retain legacy internal dry-input ducking.
+void daw_halo_run_keyed(DAWHalo *h, float *left, float *right, long n,
+                        const float *keyLeft, const float *keyRight, long keyFrames);
 
 // MARK: SUPER SAMPLER (Native/SuperSampler.cpp)
 //

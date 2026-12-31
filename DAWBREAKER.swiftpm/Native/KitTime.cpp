@@ -85,7 +85,9 @@ extern "C" void daw_tapgrid_run(DAWTapGrid *g, const daw_tap *__restrict taps, f
     g->feedbackSample = fbSample;
 }
 
-extern "C" void daw_halo_run(DAWHalo *h, float *__restrict left, float *__restrict right, long n) {
+extern "C" void daw_halo_run_keyed(DAWHalo *h, float *__restrict left, float *__restrict right, long n,
+                                    const float *keyLeft, const float *keyRight, long keyFrames) {
+    const bool external = keyLeft != nullptr || keyRight != nullptr;
     constexpr long lines = 8;
     DAWDelay *__restrict delays = h->lines, *__restrict diffusers = h->diffusers;
     DAWDelay pre = h->pre;
@@ -155,7 +157,17 @@ extern "C" void daw_halo_run(DAWHalo *h, float *__restrict left, float *__restri
         float wl = midW + side + earlyL, wr = midW - side + earlyR;
         wl = biquad(outHigh.l, biquad(outLow.l, wl));
         wr = biquad(outHigh.r, biquad(outLow.r, wr));
-        const float a = smax(fabsf(dryL), fabsf(dryR));
+        // The sidechain is a detector only, never an input to the tank or dry path.
+        float a;
+        if (!external) {
+            a = smax(fabsf(dryL), fabsf(dryR)); // unchanged unkeyed arithmetic
+        } else if (i < keyFrames) {
+            const float kl = keyLeft ? keyLeft[i] : keyRight[i];
+            const float kr = keyRight ? keyRight[i] : kl;
+            a = smax(isfinite(kl) ? fabsf(kl) : 0, isfinite(kr) ? fabsf(kr) : 0);
+        } else {
+            a = 0; // silence past a short key; do not fall back to the program
+        }
         duckEnvelope = a + (a > duckEnvelope ? h->duckAttack : h->duckRelease) * (duckEnvelope - a);
         if (h->duckDepth > 0) {
             const float gain = 1 - h->duckDepth * smin(1, smax(0, (duckEnvelope - h->duckThreshold) / h->duckThreshold));
@@ -169,4 +181,8 @@ extern "C" void daw_halo_run(DAWHalo *h, float *__restrict left, float *__restri
     h->outLow = outLow; h->outHigh = outHigh;
     h->early = earlyRamp; h->width = widthRamp; h->mix = mixRamp;
     h->preNow = preNow; h->preNext = preNext; h->preFade = preFade; h->attackEnv = attackEnv; h->lfoPhase = lfoPhase;
+}
+
+extern "C" void daw_halo_run(DAWHalo *h, float *left, float *right, long n) {
+    daw_halo_run_keyed(h, left, right, n, nullptr, nullptr, 0);
 }

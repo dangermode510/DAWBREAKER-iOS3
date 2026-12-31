@@ -90,6 +90,29 @@ for (d, settings) in [(FilterMModule.descriptor, ["fm2.cutoff":300.0, "fm2.conto
 let w0 = render(WahModule.descriptor, ["wah.auto":1], program: program, key: quiet)
 let w1 = render(WahModule.descriptor, ["wah.auto":1], program: program, key: loud)
 check(w0.1.readout < 0.01 && w1.1.readout > 0.1, "WAH automatic pedal follows external key")
+// Every loadable 500-series reverb uses the real shared return with an external
+// detector. A connected silent key is exactly the neutral wet path even though
+// the program is loud. A loud stereo anti-phase key must reduce the wet return.
+AudioRandom.fixedSeed = 0xBB0
+let verbProgram: (Int) -> Float = { 0.35 * sinf(Float($0) * 0.023) + 0.15 * sinf(Float($0) * 0.487) }
+let reverbs = EffectCatalog.loadable.filter { $0.category == .reverb }
+check(reverbs.count == 14, "all offered and legacy 500-series reverb descriptors covered")
+for d in reverbs {
+    let receiver = d.make() as? SidechainReceiver
+    check(receiver?.acceptsSidechain == true, "\(d.displayName) advertises the actual external key")
+    func spec(_ suffix: String) -> ParameterID { d.parameters.first { $0.id.rawValue.hasSuffix("." + suffix) }!.id }
+    let depth = spec("reverbDuck"), threshold = spec("reverbThreshold"), release = spec("reverbRelease")
+    let settings: [ParameterID: Double] = [depth: 24, threshold: -36, release: 100]
+    let neutral = render(d, [depth: 0], program: verbProgram).0
+    let off = render(d, settings, program: verbProgram, key: quiet).0
+    let on = render(d, settings, program: verbProgram, key: { _ in 0.8 }, anti: true).0
+    let selfKey = render(d, settings, program: verbProgram).0
+    let difference = zip(on.dropFirst(24_000),off.dropFirst(24_000)).reduce(Float(0)) { max($0,abs($1.0-$1.1)) }
+    let internalDiff = zip(selfKey.dropFirst(24_000),off.dropFirst(24_000)).reduce(Float(0)) { max($0,abs($1.0-$1.1)) }
+    check(off == neutral && off.allSatisfy(\.isFinite), "\(d.displayName) connected silent key prevents internal duck, neutral return bit parity")
+    check(difference > 1e-6 && on.allSatisfy(\.isFinite), "\(d.displayName) loud opposed stereo external key ducks real wet signal")
+    check(internalDiff > 1e-6, "\(d.displayName) no key preserves internal program duck")
+}
 var key = ExternalDetectorKey()
 let a = SampleBuffer(capacity: 3), b = SampleBuffer(capacity: 3)
 a.pointer[0] = 0.5; b.pointer[0] = -0.5
@@ -106,6 +129,15 @@ for delay in [0, 1, 3] {
     _ = line.run(a.pointer, b.pointer, frames: 3, serial: 1)
     check((0..<n).map { line.left.pointer[$0] } == actual, "sidechain tap serial does not advance twice")
 }
+let resetLine = SidechainKeyLine(delay: 3, maximumFrames: 3)
+for i in 0..<3 { a.pointer[i] = 1; b.pointer[i] = -1 }
+_ = resetLine.run(a.pointer, b.pointer, frames: 3, serial: 1)
+resetLine.reset()
+for i in 0..<3 { a.pointer[i] = 0; b.pointer[i] = 0 }
+// Use the same serial intentionally; reset must invalidate serial and sample history.
+_ = resetLine.run(a.pointer, b.pointer, frames: 3, serial: 1)
+check((0..<3).allSatisfy { resetLine.left.pointer[$0] == 0 && resetLine.right.pointer[$0] == 0 },
+      "disconnected/bypassed nested key line cannot replay previous key")
 check(SidechainOrder.lateTracks(deps: [[1], [0], [1]], excluded: [false, false, false]) == [0,1,2],
       "routing cycle broken deterministically")
 print("sidechain modules: \\(checks - failures)/\\(checks) passed")

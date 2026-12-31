@@ -55,6 +55,8 @@ final class SidechainKeyLine {
     private let ringR: SampleBuffer
     private var write = 0
     private var frames = 0
+    // Samples valid since initialization/reset; reset never clears a large ring on the audio thread.
+    private var valid = 0
     private var lastSerial: UInt32 = 0
     private var fed = false
 
@@ -65,6 +67,9 @@ final class SidechainKeyLine {
         ringL = SampleBuffer(capacity: self.delay + 1)
         ringR = SampleBuffer(capacity: self.delay + 1)
     }
+
+    /// Clear a disconnected/nested-bypassed key without touching ring storage.
+    func reset() { write = 0; valid = 0; frames = 0; fed = false }
 
     /// Audio thread: the tap's block through the line (once per captured block). Returns the
     /// frames now in `left` / `right`.
@@ -84,7 +89,8 @@ final class SidechainKeyLine {
             var rd = w - delay
             if rd < 0 { rd += size }
             let a = l[i], b = r[i]
-            ol[i] = rl[rd]; or[i] = rr[rd]
+            ol[i] = valid >= delay ? rl[rd] : 0; or[i] = valid >= delay ? rr[rd] : 0
+            if valid < delay { valid += 1 }
             rl[w] = a; rr[w] = b
             w += 1
             if w == size { w = 0 }

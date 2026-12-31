@@ -10,7 +10,7 @@ import Accelerate
 // the dry, so PRE is exact and nothing needs compensating). RESTORE learns a noise print (LEARN while only
 // the noise plays), then subtracts it per bin with an STFT (1024, 75 % overlap, Hann).
 
-final class IRRoomModule: ModuleBase {
+final class IRRoomModule: ModuleBase, SidechainReceiver {
     enum I { static let space = 0, predelay = 1, lowcut = 2, highcut = 3, mix = 4 }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.irroom", displayName: "IR ROOM", subtitle: "Convolution reverb (built-in spaces)", category: .reverb,
@@ -153,7 +153,7 @@ final class IRRoomModule: ModuleBase {
                         let target = mixRamp.next()
                         if mixNow < 0 { mixNow = target } else { mixNow += (target - mixNow) * round }
                         let mix = mixNow
-                        let (left, right) = reverbReturn!.wet(wetLeft, wetRight, dryL: l0[i], dryR: r0[i])
+                        let (left, right) = reverbWet(wetLeft, wetRight, dryL: l0[i], dryR: r0[i], frame: start + i)
                         l0[i] = lerp(l0[i], left, mix); r0[i] = lerp(r0[i], right, mix)
                     }
                 } }

@@ -390,8 +390,8 @@ struct RootView: View {
         // A render hold must remain the only interactive surface, even if an asynchronous
         // render begins while the picker is up. A background export leaves it available.
         .onChange(of: session.renderJob?.background == false) { if $0 { newTrackTrigger = nil } }
-        .overlayPreferenceValue(NewTrackAnchorKey.self) { anchors in
-            NewTrackPresentation(trigger: $newTrackTrigger, anchors: anchors, homeBottomInset: homeInset)
+        .overlayPreferenceValue(NewTrackPlayAnchorKey.self) { playAnchor in
+            NewTrackPresentation(trigger: $newTrackTrigger, playAnchor: playAnchor, homeBottomInset: homeInset)
         }
     }
 
@@ -413,6 +413,16 @@ struct RootView: View {
             Button("Move Automation") { session.acceptAutomationMove() }
             Button("Keep in Place", role: .cancel) { session.declineAutomationMove() }
         } message: { Text("The moved regions have track automation under them. Change the default in Settings › App Settings › Automation.") }
+        // Record's range is frozen at the press; never overwrite because a lane happens to be busy.
+        .confirmationDialog("Recording range already contains clips",
+                            isPresented: Binding(get: { session.sequencerRecordOffer != nil },
+                                                 set: { if !$0 { session.cancelSequencerRecording() } }),
+                            titleVisibility: .visible, presenting: session.sequencerRecordOffer) { offer in
+            Button("Next Free Range") { session.finishSequencerRecording(offer, choice: .nextFreeRange) }
+                .disabled(offer.nextFree == nil)
+            Button("Replace Range", role: .destructive) { session.finishSequencerRecording(offer, choice: .replaceRange) }
+            Button("Cancel", role: .cancel) { session.cancelSequencerRecording() }
+        } message: { offer in Text(offer.message) }
         // Input monitoring's feedback protection (Model/Session+Monitoring.swift): a howl muted it.
         .confirmationDialog("Feedback detected",
                             isPresented: feedbackShown,

@@ -126,7 +126,7 @@ struct PadLoadedSoundCard: View {
             PadSoundCaption(text: "LOADED SOUND", color: palette.secondary).padding(.leading, 4)
             HStack(spacing: 10) {
                 Text(name.uppercased()).font(.system(size: 17, weight: .semibold, design: .monospaced))
-                    .foregroundColor(BKMenuPalette.wellText).lineLimit(1).minimumScaleFactor(0.6)
+                    .foregroundColor(palette.wellInk).lineLimit(1).minimumScaleFactor(0.6)
                     .padding(.horizontal, 14)
                     .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
                     .background(BKMenuWell())
@@ -171,6 +171,7 @@ struct PadWaveformScreen: View {
     let reverse: Bool
     let accent: Color
     let progress: Double?
+    @Environment(\.bbCrayon) private var crayon
 
     var body: some View {
         Canvas { ctx, size in
@@ -179,7 +180,7 @@ struct PadWaveformScreen: View {
                 let x = size.width * CGFloat(i) / 6
                 grid.move(to: CGPoint(x: x, y: 0)); grid.addLine(to: CGPoint(x: x, y: size.height))
             }
-            ctx.stroke(grid, with: .color(Color.white.opacity(0.05)), lineWidth: 1)
+            ctx.stroke(grid, with: .color(crayon ? BBCrayonMaterial.ink.opacity(0.17) : Color.white.opacity(0.05)), lineWidth: 1)
             guard points.count > 1 else { return }
             let peak = max(points.max() ?? 1, 0.0001)
             let n = points.count
@@ -196,7 +197,10 @@ struct PadWaveformScreen: View {
                 }
             }
             let w = max(1, size.width / CGFloat(n) * 0.8)
-            ctx.stroke(lit, with: .color(accent), lineWidth: w)
+            ctx.stroke(lit, with: .color(accent), style: StrokeStyle(lineWidth: w, lineCap: crayon ? .round : .butt))
+            if crayon {
+                ctx.stroke(lit, with: .color(accent.opacity(0.25)), style: StrokeStyle(lineWidth: w + 1.5, lineCap: .round))
+            }
             ctx.stroke(ahead, with: .color(accent.opacity(0.45)), lineWidth: w)
             var centre = Path()
             centre.move(to: CGPoint(x: 0, y: size.height / 2)); centre.addLine(to: CGPoint(x: size.width, y: size.height / 2))
@@ -204,17 +208,20 @@ struct PadWaveformScreen: View {
             if progress != nil {
                 var line = Path()
                 line.move(to: CGPoint(x: split, y: 0)); line.addLine(to: CGPoint(x: split, y: size.height))
-                ctx.stroke(line, with: .color(Color.white.opacity(0.9)), lineWidth: 1.2)
+                ctx.stroke(line, with: .color(crayon ? BBCrayonMaterial.ink : Color.white.opacity(0.9)), lineWidth: 1.2)
             }
         }
-        .background(LinearGradient(colors: [Color(bkHex: 0x050607), Color(bkHex: 0x111315)], startPoint: .top, endPoint: .bottom))
-        .overlay(LinearGradient(stops: [.init(color: .white.opacity(0.09), location: 0), .init(color: .white.opacity(0), location: 0.4)],
+        .background {
+            if crayon { BBCrayonPlate(corner: 5) }
+            else { LinearGradient(colors: [Color(bkHex: 0x050607), Color(bkHex: 0x111315)], startPoint: .top, endPoint: .bottom) }
+        }
+        .overlay(LinearGradient(stops: [.init(color: crayon ? .clear : .white.opacity(0.09), location: 0), .init(color: .clear, location: 0.4)],
                                 startPoint: .top, endPoint: .bottom).allowsHitTesting(false))
         .clipShape(RoundedRectangle(cornerRadius: 5))
         // sunk into the card: a black rim, a faint lit inner edge, the card's shadow across its top
-        .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Color.black, lineWidth: 2))
-        .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Color.white.opacity(0.13), lineWidth: 1).padding(2))
-        .overlay(Rectangle().fill(Color.black.opacity(0.6)).frame(height: 3).padding(.horizontal, 4), alignment: .top)
+        .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(crayon ? BBCrayonMaterial.ink.opacity(0.55) : Color.black, lineWidth: crayon ? 1 : 2))
+        .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(crayon ? .clear : Color.white.opacity(0.13), lineWidth: 1).padding(2))
+        .overlay(Rectangle().fill(crayon ? .clear : Color.black.opacity(0.6)).frame(height: 3).padding(.horizontal, 4), alignment: .top)
         .accessibilityHidden(true)
     }
 }
@@ -244,7 +251,7 @@ struct PadReadout: View {
 
     var body: some View {
         Text(text).font(.system(size: 13, weight: .semibold, design: .monospaced))
-            .foregroundColor(BKMenuPalette.wellText)
+            .foregroundColor(palette.wellInk)
             .lineLimit(1).minimumScaleFactor(0.7)
             .frame(width: width, height: 34)
             .background(BKMenuWell())

@@ -11,6 +11,7 @@ import UniformTypeIdentifiers
 /// The trace follows the sound's frequencies like a real scope: bass swings slow and wide with a
 /// deep, wide glow; hats and cymbals fill a dense band of fizz and burn brighter and thinner.
 struct ScopeView: View {
+    @Environment(\.bbCrayon) private var crayon
     @ObservedObject var controller: KnockController
     /// The readout lives apart from the controller, so a pad hit redraws only this screen.
     @ObservedObject private var screen: ScreenReadout
@@ -33,6 +34,8 @@ struct ScopeView: View {
         // Redraw every display frame straight from the audio ring, which the engine fills every
         // audio block, so the trace moves as smoothly as the screen can show it.
         let light = graphStyle ? graphLight : FaceLight.of(controller.faceKey)
+        let paper = graphStyle && crayon
+        let pigment = BBCrayonMaterial.pigment(controller.faceKey)
         TimelineView(.animation(paused: !controller.scopeActive)) { context in
             let now = context.date
             ZStack(alignment: .topLeading) {
@@ -68,8 +71,8 @@ struct ScopeView: View {
                             band.addLine(to: CGPoint(x: x(i), y: y(frame.low[i])))
                         }
                         band.closeSubpath()
-                        ctx.fill(band, with: .color(light.blend(0.35 + 0.5 * top).opacity(0.10 + 0.22 * top)))
-                        ctx.stroke(low, with: .color(light.glow.opacity(0.12 + 0.2 * top)), lineWidth: 0.8 * scale)
+                        ctx.fill(band, with: .color((paper ? pigment : light.blend(0.35 + 0.5 * top)).opacity(0.10 + 0.22 * top)))
+                        ctx.stroke(low, with: .color((paper ? pigment : light.glow).opacity(0.12 + 0.2 * top)), lineWidth: 0.8 * scale)
                     }
                     var path = Path()
                     curve(frame.line, into: &path, from: true)
@@ -77,6 +80,12 @@ struct ScopeView: View {
                     // Bass widens and deepens the glow; top end tightens it and burns the core brighter.
                     let wide = 7 * scale * CGFloat(1 + 0.9 * bass - 0.25 * top)
                     let round = StrokeStyle(lineWidth: wide, lineCap: .round, lineJoin: .round)
+                    // Keep the waveform coordinates identical, but draw wax pigment on paper.
+                    if paper {
+                        ctx.stroke(path, with: .color(pigment.opacity(0.28)), style: round)
+                        ctx.stroke(path, with: .color(pigment), style: StrokeStyle(lineWidth: 1.8 * scale, lineCap: .round, lineJoin: .round))
+                        return
+                    }
                     // In the face's own light, like the trace in its picture.
                     ctx.stroke(path, with: .color(light.glow.opacity(0.14 + 0.08 * bass)), style: round)
                     ctx.stroke(path, with: .color(light.glow.opacity(0.32)),
@@ -87,17 +96,17 @@ struct ScopeView: View {
                 VStack(alignment: .leading, spacing: 2 * scale) {
                     if let r = screen.readout, now.timeIntervalSince(r.time) < 1.8 {
                         Text(r.title).font(.system(size: 13 * scale, weight: .medium, design: .monospaced))
-                            .foregroundColor(light.glow.opacity(0.85))
+                            .foregroundColor(paper ? pigment : light.glow.opacity(0.85))
                         Text(r.value).font(.system(size: 22 * scale, weight: .regular, design: .monospaced))
-                            .foregroundColor(.white.opacity(0.92))
+                            .foregroundColor(paper ? BBCrayonMaterial.ink : .white.opacity(0.92))
                             .lineLimit(1).minimumScaleFactor(0.5)
                     } else if let notice = controller.notice {
                         Text(notice).font(.system(size: 13 * scale, design: .monospaced))
-                            .foregroundColor(.white.opacity(0.9))
+                            .foregroundColor(paper ? BBCrayonMaterial.ink : .white.opacity(0.9))
                             .lineLimit(3).minimumScaleFactor(0.6)
                     }
                     Spacer(minLength: 0)
-                    statusLine(light.glow)
+                    statusLine(paper ? pigment : light.glow)
                 }
                 .padding(10 * scale)
             }
@@ -420,6 +429,7 @@ struct PadTouchSurface: UIViewRepresentable {
 /// Hold it for a second to open its editor. Drop an audio file on it to load your own sound;
 /// in LOOP mode, drop a MIDI file to load your own groove.
 struct PadView: View {
+    @Environment(\.bbCrayon) private var crayon
     @ObservedObject var controller: KnockController
     let pad: Int
     let rect: [Double]
@@ -457,7 +467,7 @@ struct PadView: View {
             let current = Int(controller.meters.status[1]) == pad && controller.meters.status[0] > 0.5
             let queued = Int(controller.meters.status[2]) == pad
             let blink = queued && Int(now.timeIntervalSinceReferenceDate * 4) % 2 == 0
-            let light = PadView.lightColor(controller.mode)
+            let light = crayon ? BBCrayonMaterial.pigment(controller.faceKey) : PadView.lightColor(controller.mode)
             let lit = loopMode && current
             let shape = RoundedRectangle(cornerRadius: cornerRadius)
             ZStack {
@@ -467,10 +477,10 @@ struct PadView: View {
                 if lit || blink || flash > 0.01 {
                     shape
                         .strokeBorder(light.opacity(lit ? 0.9 : blink ? 0.6 : Double(flash) * 0.8), lineWidth: 3 * scale)
-                        .shadow(color: light.opacity(0.7), radius: 6 * scale)
+                        .shadow(color: crayon ? .clear : light.opacity(0.7), radius: 6 * scale)
                 }
                 if dropping {
-                    shape.strokeBorder(Color.white.opacity(0.9), style: StrokeStyle(lineWidth: 3 * scale, dash: [8 * scale, 5 * scale]))
+                    shape.strokeBorder(crayon ? BBCrayonMaterial.ink : Color.white.opacity(0.9), style: StrokeStyle(lineWidth: 3 * scale, dash: [8 * scale, 5 * scale]))
                 }
             }
         }

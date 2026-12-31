@@ -10,6 +10,48 @@ import SwiftUI
 // thing they show is on. Modern black / Platinum silver with red, Vintage cream with yellow,
 // Texture blue: the light is the SAMPLER's own (SamplerSkin.glow), so both windows match.
 
+/// The stock BreaKing plug-in follows the DAW's entitled theme. The standalone legacy
+/// face defaults to its original material and does not share this environment value.
+private struct BBCrayonKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    var bbCrayon: Bool {
+        get { self[BBCrayonKey.self] }
+        set { self[BBCrayonKey.self] = newValue }
+    }
+}
+
+enum BBCrayonMaterial {
+    static let paper = CrayonFaceArt.paper
+    static let ink = CrayonFaceArt.ink
+    static let muted = Color(bkHex: 0x675064)
+    static let inset = Color(bkHex: 0xEDDDC1)
+    static let edge = Color(bkHex: 0x8B6D73)
+    /// Real mode hue, deeper wax pigment for readable text on light paper.
+    static func pigment(_ finish: String) -> Color {
+        switch finish {
+        case "vintage": return Color(bkHex: 0x805300)
+        case "texture": return Color(bkHex: 0x086879)
+        case "platinum": return Color(bkHex: 0xA34015)
+        default: return Color(bkHex: 0xA62A36)
+        }
+    }
+}
+
+/// Cached paper tooth and a doubled pencil outline; no hit-testing, extra animation or
+/// effect on the real controls' frame/value/gesture. Tint only the pressed/selected state.
+struct BBCrayonPlate: View {
+    var corner: CGFloat = 6
+    var tint: Color = .clear
+    var body: some View {
+        CrayonFacePaper()
+            .overlay { tint }
+            .clipShape(RoundedRectangle(cornerRadius: corner))
+            .overlay { CrayonFaceEdge(corner: corner).stroke(BBCrayonMaterial.ink.opacity(0.55), lineWidth: 1) }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
 struct BKMenuPalette {
     let top: Color
     let bottom: Color
@@ -21,6 +63,8 @@ struct BKMenuPalette {
     /// The face it was made for (modern, platinum, vintage, texture).
     var finish = "modern"
     var graphStyle = false
+    var crayon = false
+    var wellInk: Color { crayon ? BBCrayonMaterial.ink : Self.wellText }
     /// Printing on the black keys and inside the wells (every finish).
     static let wellText = Color(bkHex: 0xEEEDE7)
 
@@ -29,7 +73,14 @@ struct BKMenuPalette {
 
     /// The stock plug-in's graph-first menus retain the real audio-mode accent, but
     /// no longer use the standalone product's metal textures.
-    static func graphite(_ finish: String) -> BKMenuPalette {
+    static func graphite(_ finish: String, crayon: Bool = false) -> BKMenuPalette {
+        if crayon {
+            return BKMenuPalette(top: BBCrayonMaterial.paper, bottom: BBCrayonMaterial.paper,
+                                 inset: BBCrayonMaterial.inset, edge: BBCrayonMaterial.edge,
+                                 text: BBCrayonMaterial.ink, secondary: BBCrayonMaterial.muted,
+                                 accent: BBCrayonMaterial.pigment(finish), finish: finish,
+                                 graphStyle: true, crayon: true)
+        }
         let light: Color
         switch finish {
         case "vintage": light = Color(bkHex: 0xFFB520)
@@ -88,13 +139,17 @@ private struct BKHardwareKey<Content: View>: View {
     let selected: Bool
     let accent: Color
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.bbCrayon) private var crayon
 
     var body: some View {
         let colors: [Color] = pressed ? [Color(bkHex: 0x0B0C0D), Color(bkHex: 0x202223)] : [Color(bkHex: 0x303233), Color(bkHex: 0x101112)]
         let lip: [Color] = [Color.white.opacity(pressed ? 0.05 : 0.25), Color.black.opacity(0.8)]
         return label
-            .foregroundColor(BKMenuPalette.wellText)
-            .background(
+            .foregroundColor(crayon ? BBCrayonMaterial.ink : BKMenuPalette.wellText)
+            .background {
+                if crayon {
+                    BBCrayonPlate(corner: 5, tint: selected ? accent.opacity(0.18) : pressed ? BBCrayonMaterial.ink.opacity(0.10) : .clear)
+                } else {
                 ZStack {
                     RoundedRectangle(cornerRadius: 5)
                         .fill(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing))
@@ -106,10 +161,11 @@ private struct BKHardwareKey<Content: View>: View {
                         .strokeBorder(selected ? accent.opacity(0.48) : Color.clear, lineWidth: 1)
                         .padding(1)
                 }
-            )
+                }
+            }
             .contentShape(RoundedRectangle(cornerRadius: 5))
             .offset(y: pressed ? 1 : 0)
-            .shadow(color: .black.opacity(0.6), radius: pressed ? 1 : 3, x: 0, y: pressed ? 1 : 3)
+            .shadow(color: crayon ? .clear : .black.opacity(0.6), radius: pressed ? 1 : 3, x: 0, y: pressed ? 1 : 3)
             .opacity(isEnabled ? 1 : 0.5)
             .animation(.easeOut(duration: 0.08), value: pressed)
     }
@@ -122,23 +178,29 @@ struct BKMenuLED: View {
     /// The menu's lens is a tall slot; the pad window also uses a flat bar under a tab and a round lamp.
     var width: CGFloat = 6
     var height: CGFloat = 14
+    @Environment(\.bbCrayon) private var crayon
 
     var body: some View {
         let corner = min(width, height) >= 8 ? min(width, height) / 2 : 1.5
         RoundedRectangle(cornerRadius: corner)
-            .fill(isOn ? accent : Color(bkHex: 0x171717))
+            .fill(isOn ? accent : crayon ? BBCrayonMaterial.inset : Color(bkHex: 0x171717))
             .frame(width: width, height: height)
             .overlay(RoundedRectangle(cornerRadius: corner).strokeBorder(Color.black.opacity(0.95), lineWidth: 1))
-            .overlay(Rectangle().fill(Color.black.opacity(0.65)).frame(height: min(2, height * 0.3)), alignment: .top)
+            .overlay(Rectangle().fill(crayon ? .clear : Color.black.opacity(0.65)).frame(height: min(2, height * 0.3)), alignment: .top)
             .clipShape(RoundedRectangle(cornerRadius: corner))
-            .shadow(color: isOn ? accent.opacity(0.35) : .clear, radius: 3)
+            .shadow(color: isOn && !crayon ? accent.opacity(0.35) : .clear, radius: 3)
             .accessibilityHidden(true)
     }
 }
 
 /// A recessed dark well (readouts, text, the lists).
 struct BKMenuWell: View {
+    @Environment(\.bbCrayon) private var crayon
+
     var body: some View {
+        if crayon {
+            BBCrayonPlate(corner: 4, tint: BBCrayonMaterial.ink.opacity(0.07))
+        } else {
         ZStack {
             RoundedRectangle(cornerRadius: 4)
                 .fill(LinearGradient(colors: [Color(bkHex: 0x08090A), Color(bkHex: 0x17191A)], startPoint: .top, endPoint: .bottom))
@@ -147,6 +209,7 @@ struct BKMenuWell: View {
         }
         .overlay(Rectangle().fill(Color.black.opacity(0.7)).frame(height: 3).padding(.horizontal, 4), alignment: .top)
         .allowsHitTesting(false)
+        }
     }
 }
 
@@ -158,6 +221,9 @@ struct BKMenuMetal: View {
     var body: some View {
         let lip: [Color] = [Color.white.opacity(0.30), Color.black.opacity(0.9)]
         return ZStack {
+            if palette.crayon {
+                BBCrayonPlate(corner: corner)
+            } else {
             RoundedRectangle(cornerRadius: corner)
                 .fill(LinearGradient(colors: [palette.top, palette.bottom], startPoint: .topLeading, endPoint: .bottomTrailing))
             if !palette.graphStyle { BrushedFinish(corner: corner) }
@@ -166,6 +232,7 @@ struct BKMenuMetal: View {
                 .strokeBorder(LinearGradient(colors: lip, startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
                 .padding(2)
             RoundedRectangle(cornerRadius: max(1, corner - 4)).strokeBorder(Color.black.opacity(0.7), lineWidth: 1).padding(5)
+            }
         }
         .clipShape(RoundedRectangle(cornerRadius: corner))
         .allowsHitTesting(false)
@@ -210,6 +277,7 @@ struct BKMenuSwitch: View {
     let isOn: Bool
     let accent: Color
     let toggle: () -> Void
+    @Environment(\.bbCrayon) private var crayon
 
     var body: some View {
         Button(action: toggle) {
@@ -218,7 +286,7 @@ struct BKMenuSwitch: View {
                     Text(title).font(.system(.subheadline, design: .monospaced).weight(.semibold))
                         .multilineTextAlignment(.leading)
                     if let subtitle {
-                        Text(subtitle).font(.footnote).foregroundColor(BKMenuPalette.wellText.opacity(0.7))
+                        Text(subtitle).font(.footnote).foregroundColor(crayon ? BBCrayonMaterial.muted : BKMenuPalette.wellText.opacity(0.7))
                             .multilineTextAlignment(.leading)
                     }
                 }
@@ -281,6 +349,7 @@ struct BKFaderTrack: View {
     var reset: Float? = nil
     let change: (Float) -> Void
     @State private var start: Float?
+    @Environment(\.bbCrayon) private var crayon
 
     var body: some View {
         GeometryReader { g in
@@ -291,12 +360,19 @@ struct BKFaderTrack: View {
                 BKMenuWell().frame(height: 12)
                 RoundedRectangle(cornerRadius: 2).fill(accent.opacity(0.85))
                     .frame(width: max(4, (w - 8) * f), height: 4).padding(.leading, 4)
-                RoundedRectangle(cornerRadius: 3)
-                    .fill(LinearGradient(colors: capColors, startPoint: .top, endPoint: .bottom))
-                    .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Color.black, lineWidth: 1))
-                    .overlay(Rectangle().fill(cap == nil ? accent : Color.black.opacity(0.7)).frame(width: 2, height: 16))
+                ZStack {
+                    if crayon {
+                        BBCrayonPlate(corner: 3, tint: accent.opacity(0.14))
+                        Rectangle().fill(accent).frame(width: 2, height: 16)
+                    } else {
+                        RoundedRectangle(cornerRadius: 3)
+                            .fill(LinearGradient(colors: capColors, startPoint: .top, endPoint: .bottom))
+                            .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Color.black, lineWidth: 1))
+                            .overlay(Rectangle().fill(cap == nil ? accent : Color.black.opacity(0.7)).frame(width: 2, height: 16))
+                    }
+                }
                     .frame(width: 22, height: 30)
-                    .shadow(color: .black.opacity(0.7), radius: 2, y: 2)
+                    .shadow(color: crayon ? .clear : .black.opacity(0.7), radius: 2, y: 2)
                     .offset(x: (w - 22) * f)
             }
             .frame(height: 34)
@@ -338,7 +414,10 @@ private struct BKPanelKey<Content: View>: View {
         let lip: [Color] = [Color.white.opacity(pressed ? 0.08 : 0.4), Color.black.opacity(0.55)]
         return label
             .foregroundColor(palette.text)
-            .background(
+            .background {
+                if palette.crayon {
+                    BBCrayonPlate(corner: corner, tint: pressed ? BBCrayonMaterial.ink.opacity(0.10) : .clear)
+                } else {
                 ZStack {
                     RoundedRectangle(cornerRadius: corner)
                         .fill(LinearGradient(colors: face, startPoint: .top, endPoint: .bottom))
@@ -349,10 +428,11 @@ private struct BKPanelKey<Content: View>: View {
                         .padding(1.5)
                 }
                 .environment(\.seqFinish, palette.finish)
-            )
+                }
+            }
             .contentShape(RoundedRectangle(cornerRadius: corner))
             .offset(y: pressed ? 1 : 0)
-            .shadow(color: .black.opacity(0.45), radius: pressed ? 0.5 : 2, x: 0, y: pressed ? 0.5 : 2)
+            .shadow(color: palette.crayon ? .clear : .black.opacity(0.45), radius: pressed ? 0.5 : 2, x: 0, y: pressed ? 0.5 : 2)
             .opacity(isEnabled ? 1 : 0.5)
             .animation(.easeOut(duration: 0.08), value: pressed)
     }
@@ -367,10 +447,14 @@ struct BKRecessedPanel: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: corner)
         ZStack {
+            if palette.crayon {
+                BBCrayonPlate(corner: corner, tint: BBCrayonMaterial.ink.opacity(0.06))
+            } else {
             shape.fill(LinearGradient(colors: [palette.inset, palette.bottom.opacity(0.92)], startPoint: .top, endPoint: .bottom))
             if !palette.graphStyle { BrushedFinish(corner: corner).opacity(0.35) }
             shape.strokeBorder(LinearGradient(colors: [Color.black.opacity(0.75), Color.white.opacity(0.28)], startPoint: .top, endPoint: .bottom), lineWidth: 1.5)
             shape.inset(by: 1.5).strokeBorder(Color.black.opacity(0.18), lineWidth: 1)
+            }
         }
         .environment(\.seqFinish, palette.finish)
         .allowsHitTesting(false)

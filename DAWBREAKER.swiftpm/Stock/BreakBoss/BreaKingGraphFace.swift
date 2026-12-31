@@ -18,6 +18,7 @@ struct BreaKingGraphFace: View {
     private var ink: Color { palette.crayon ? CrayonFaceArt.ink : Color(white: 0.94) }
     private var muted: Color { palette.crayon ? CrayonFaceArt.ink.opacity(0.7) : Color(white: 0.67) }
     private var accent: Color {
+        if palette.crayon { return BBCrayonMaterial.pigment(controller.faceKey) }
         switch controller.mode {
         case .modern: return controller.platinumFace ? Color(bkHex: 0xFF6737) : Color(bkHex: 0xFF4553)
         case .vintage: return Color(bkHex: 0xFFB520)
@@ -88,7 +89,7 @@ struct BreaKingGraphFace: View {
         }
         .font(.system(size: 13, weight: .medium))
         .padding(.horizontal, 8).frame(height: 38)
-        .background(panel, in: RoundedRectangle(cornerRadius: 7))
+        .background { if palette.crayon { BBCrayonPlate(corner: 7) } else { RoundedRectangle(cornerRadius: 7).fill(panel) } }
     }
 
     private func key(_ title: String, _ selected: Bool = false, action: @escaping () -> Void) -> some View {
@@ -97,7 +98,7 @@ struct BreaKingGraphFace: View {
                 .lineLimit(1).minimumScaleFactor(0.65)
                 .foregroundStyle(selected ? ink : muted)
                 .frame(maxWidth: .infinity, minHeight: 38)
-                .background(RoundedRectangle(cornerRadius: 6).fill(selected ? (palette.crayon ? accent.opacity(0.23) : Color(white: 0.22)) : panel))
+                .background { if palette.crayon { BBCrayonPlate(tint: selected ? accent.opacity(0.18) : .clear) } else { RoundedRectangle(cornerRadius: 6).fill(selected ? Color(white: 0.22) : panel) } }
                 .overlay(alignment: .bottom) {
                     if selected { Capsule().fill(accent).frame(height: 2).padding(.horizontal, 7) }
                 }
@@ -129,7 +130,7 @@ struct BreaKingGraphFace: View {
         let isSelected = selected == pad
         return GeometryReader { g in
             ZStack {
-                RoundedRectangle(cornerRadius: 8).fill(isSelected ? hue.opacity(0.27) : panel)
+                if palette.crayon { BBCrayonPlate(corner: 8, tint: isSelected ? hue.opacity(0.15) : .clear) } else { RoundedRectangle(cornerRadius: 8).fill(isSelected ? hue.opacity(0.27) : panel) }
                 RoundedRectangle(cornerRadius: 8).strokeBorder(isSelected ? hue : (palette.crayon ? ink.opacity(0.35) : Color.white.opacity(0.13)), lineWidth: isSelected ? 2 : 1)
                 HStack(spacing: 5) {
                     Capsule().fill(hue).frame(width: 4)
@@ -145,7 +146,7 @@ struct BreaKingGraphFace: View {
                             .lineLimit(1).minimumScaleFactor(0.62)
                         Spacer(minLength: 1)
                         if controller.mutedPads[pad] || controller.soloPads[pad] {
-                            Text(controller.mutedPads[pad] ? "MUTE" : "SOLO").font(.system(size: 10, weight: .bold)).foregroundStyle(hue)
+                            Text(controller.mutedPads[pad] ? "MUTE" : "SOLO").font(.system(size: 10, weight: .bold)).foregroundStyle(palette.crayon ? ink : hue)
                         }
                     }
                 }
@@ -165,7 +166,7 @@ struct BreaKingGraphFace: View {
 
     private var scope: some View {
         ZStack(alignment: .top) {
-            RoundedRectangle(cornerRadius: 8).fill((palette.crayon ? CrayonFaceArt.paper : Color(white: 0.10)))
+            if palette.crayon { BBCrayonPlate(corner: 8) } else { RoundedRectangle(cornerRadius: 8).fill(Color(white: 0.10)) }
             GraphGrid().padding(5)
             ScopeView(controller: controller, scale: 1, graphStyle: true).padding(.top, 21)
             HStack {
@@ -200,7 +201,7 @@ struct BreaKingGraphFace: View {
                 key("Metronome", controller.metronome) { controller.setMetronome(!controller.metronome) }
             }
         }
-        .padding(7).background(panel, in: RoundedRectangle(cornerRadius: 8))
+        .padding(7).background { if palette.crayon { BBCrayonPlate(corner: 8) } else { RoundedRectangle(cornerRadius: 8).fill(panel) } }
     }
 
     private var selectedPanel: some View {
@@ -216,7 +217,7 @@ struct BreaKingGraphFace: View {
             }
             HStack(spacing: 12) {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 6).fill((palette.crayon ? CrayonFaceArt.paper : Color(white: 0.10)))
+                    if palette.crayon { BBCrayonPlate(corner: 6) } else { RoundedRectangle(cornerRadius: 6).fill(Color(white: 0.10)) }
                     GraphGrid()
                     BreaKingSampleTrace(points: sample?.overview ?? [], reverse: settings.reverse, accent: accent)
                 }
@@ -239,7 +240,7 @@ struct BreaKingGraphFace: View {
             }
         }
         .padding(10).frame(height: 128)
-        .background(panel, in: RoundedRectangle(cornerRadius: 9))
+        .background { if palette.crayon { BBCrayonPlate(corner: 9) } else { RoundedRectangle(cornerRadius: 9).fill(panel) } }
     }
 
     private func parameterHUD(_ selection: HUD) -> some View {
@@ -300,6 +301,7 @@ private struct GraphGrid: View {
 }
 
 private struct BreaKingSampleTrace: View {
+    @Environment(\.bbCrayon) private var crayon
     let points: [Float]
     let reverse: Bool
     let accent: Color
@@ -315,7 +317,8 @@ private struct BreaKingSampleTrace: View {
                 trace.move(to: CGPoint(x: x, y: size.height / 2 - h))
                 trace.addLine(to: CGPoint(x: x, y: size.height / 2 + h))
             }
-            c.stroke(trace, with: .color(accent), lineWidth: 1.3)
+            if crayon { c.stroke(trace, with: .color(accent.opacity(0.27)), style: StrokeStyle(lineWidth: 2.7, lineCap: .round)) }
+            c.stroke(trace, with: .color(accent), style: StrokeStyle(lineWidth: 1.3, lineCap: crayon ? .round : .butt))
         }
         .accessibilityLabel("Selected sample waveform")
     }

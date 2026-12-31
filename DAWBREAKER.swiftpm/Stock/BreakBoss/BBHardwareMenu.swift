@@ -135,6 +135,7 @@ struct BBHardwareLayer: View {
 /// The shell every hardware menu wears: header with the crown, its title and a close button, then
 /// the menu's own body.
 struct BBHardwarePanel: View {
+    @Environment(\.bbCrayon) private var crayon
     let spec: BBHardwareSpec
     let maxHeight: CGFloat
     let close: () -> Void
@@ -149,31 +150,37 @@ struct BBHardwarePanel: View {
                 .environment(\.bbPanelBody, maxHeight - BBPanelMetrics.headerH - 16)
         }
         .fixedSize(horizontal: false, vertical: true)
-        .background(BBSatinBody(skin: skin, shape: shape))
-        .overlay(BBMachinedEdge(skin: skin, shape: shape))
+        .background {
+            if crayon { BBCrayonPlate(corner: 14) }
+            else { BBSatinBody(skin: skin, shape: shape) }
+        }
+        .overlay { if !crayon { BBMachinedEdge(skin: skin, shape: shape) } }
         .clipShape(shape)
-        .background(shape.fill(Color.black)
-            .shadow(color: .black.opacity(0.75), radius: 2, y: 1)
-            .shadow(color: .black.opacity(0.5), radius: 20, y: 12))
+        .background(shape.fill(crayon ? BBCrayonMaterial.paper : Color.black)
+            .shadow(color: .black.opacity(crayon ? 0.15 : 0.75), radius: 2, y: 1)
+            .shadow(color: .black.opacity(crayon ? 0.14 : 0.5), radius: 20, y: 12))
     }
 
     private func header(_ skin: SamplerSkin) -> some View {
         HStack(spacing: 10) {
             Image(systemName: "crown.fill").font(.system(size: 14, weight: .semibold))
-                .foregroundColor(skin.ink.opacity(0.85))
-                .shadow(color: skin.ink == Color(white: 0.13) ? .white.opacity(0.5) : .black.opacity(0.7), radius: 0, y: 1)
+                .foregroundColor(crayon ? BBCrayonMaterial.ink : skin.ink.opacity(0.85))
+                .shadow(color: crayon ? .clear : skin.ink == Color(white: 0.13) ? .white.opacity(0.5) : .black.opacity(0.7), radius: 0, y: 1)
             Text(spec.title.uppercased())
                 .font(.system(size: 21, weight: .medium)).kerning(1)
-                .foregroundColor(skin.ink).lineLimit(1).minimumScaleFactor(0.6)
-                .shadow(color: skin.ink == Color(white: 0.13) ? .white.opacity(0.5) : .black.opacity(0.7), radius: 0, y: 1)
+                .foregroundColor(crayon ? BBCrayonMaterial.ink : skin.ink).lineLimit(1).minimumScaleFactor(0.6)
+                .shadow(color: crayon ? .clear : skin.ink == Color(white: 0.13) ? .white.opacity(0.5) : .black.opacity(0.7), radius: 0, y: 1)
                 .accessibilityIdentifier("hwMenuTitle")
             Spacer(minLength: 6)
             Button(action: close) {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 7).fill(LinearGradient(colors: [Color(white: 0.03), Color(white: 0.1)], startPoint: .top, endPoint: .bottom))
-                        .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(LinearGradient(colors: [.black.opacity(0.8), skin.bezel.bright.opacity(0.55)], startPoint: .top, endPoint: .bottom), lineWidth: 1))
-                        .frame(width: 34, height: 34)
-                    Image(systemName: "xmark").font(.system(size: 14, weight: .semibold)).foregroundColor(Color(white: 0.9))
+                    if crayon { BBCrayonPlate(corner: 7).frame(width: 34, height: 34) }
+                    else {
+                        RoundedRectangle(cornerRadius: 7).fill(LinearGradient(colors: [Color(white: 0.03), Color(white: 0.1)], startPoint: .top, endPoint: .bottom))
+                            .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(LinearGradient(colors: [.black.opacity(0.8), skin.bezel.bright.opacity(0.55)], startPoint: .top, endPoint: .bottom), lineWidth: 1))
+                            .frame(width: 34, height: 34)
+                    }
+                    Image(systemName: "xmark").font(.system(size: 14, weight: .semibold)).foregroundColor(crayon ? BBCrayonMaterial.ink : Color(white: 0.9))
                 }
                 .frame(width: 44, height: 44).contentShape(Rectangle())
             }
@@ -183,8 +190,11 @@ struct BBHardwarePanel: View {
         }
         .padding(.leading, 16).padding(.trailing, 6)
         .frame(height: BBPanelMetrics.headerH)
-        .background(SamplerMetal(tone: skin.surface, corner: 0))
-        .overlay(Rectangle().fill(Color.black.opacity(0.7)).frame(height: 1), alignment: .bottom)
+        .background {
+            if crayon { CrayonFacePaper() }
+            else { SamplerMetal(tone: skin.surface, corner: 0) }
+        }
+        .overlay(Rectangle().fill(crayon ? BBCrayonMaterial.edge : Color.black.opacity(0.7)).frame(height: 1), alignment: .bottom)
     }
 }
 
@@ -247,18 +257,23 @@ private struct BBScrew: View {
 
 /// A recessed dark row; the selected one is tinted in the face's light with a lit bar on its left.
 struct BBRowWell: View {
+    @Environment(\.bbCrayon) private var crayon
     var selected = false
     var accent: Color
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
         ZStack(alignment: .leading) {
-            shape.fill(LinearGradient(colors: [Color(white: 0.045), Color(white: 0.085)], startPoint: .top, endPoint: .bottom))
-            if selected {
+            if crayon {
+                BBCrayonPlate(corner: 7, tint: selected ? accent.opacity(0.15) : .clear)
+            } else {
+                shape.fill(LinearGradient(colors: [Color(white: 0.045), Color(white: 0.085)], startPoint: .top, endPoint: .bottom))
+            }
+            if selected && !crayon {
                 shape.fill(LinearGradient(colors: [accent.opacity(0.2), accent.opacity(0.09)], startPoint: .leading, endPoint: .trailing))
                 Capsule().fill(accent).frame(width: 3).padding(.vertical, 8).padding(.leading, 3)
                     .shadow(color: accent.opacity(0.9), radius: 3)
             }
-            shape.strokeBorder(LinearGradient(colors: [.black.opacity(0.9), .white.opacity(0.07)], startPoint: .top, endPoint: .bottom), lineWidth: 1)
+            if !crayon { shape.strokeBorder(LinearGradient(colors: [.black.opacity(0.9), .white.opacity(0.07)], startPoint: .top, endPoint: .bottom), lineWidth: 1) }
         }
         .allowsHitTesting(false)
     }
@@ -266,12 +281,13 @@ struct BBRowWell: View {
 
 /// A section's name over its rows (DRUM KITS, NEO SOUL, STEPS).
 struct BBSectionHeading: View {
+    @Environment(\.bbCrayon) private var crayon
     let title: String
     var body: some View {
         HStack(spacing: 8) {
             Text(title.uppercased()).font(.system(size: 12, weight: .semibold)).kerning(0.8)
-                .foregroundColor(Color(white: 0.62)).lineLimit(1).minimumScaleFactor(0.7)
-            Rectangle().fill(Color.white.opacity(0.09)).frame(height: 1)
+                .foregroundColor((crayon ? BBCrayonMaterial.muted : Color(white: 0.62))).lineLimit(1).minimumScaleFactor(0.7)
+            Rectangle().fill((crayon ? BBCrayonMaterial.edge.opacity(0.50) : Color.white.opacity(0.09))).frame(height: 1)
         }
         .padding(.horizontal, 6).padding(.top, 10).padding(.bottom, 4)
         .accessibilityAddTraits(.isHeader)
@@ -280,6 +296,7 @@ struct BBSectionHeading: View {
 
 /// A KITS / PATTERNS folder: its name, how many it holds and a chevron. Tapping it opens or closes it.
 struct BBFolderHeading: View {
+    @Environment(\.bbCrayon) private var crayon
     let title: String
     let count: Int
     let open: Bool
@@ -290,13 +307,13 @@ struct BBFolderHeading: View {
         Button(action: action) {
             HStack(spacing: 8) {
                 Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold))
-                    .foregroundColor(open ? accent : Color(white: 0.62))
+                    .foregroundColor(open ? accent : (crayon ? BBCrayonMaterial.muted : Color(white: 0.62)))
                     .rotationEffect(.degrees(open ? 90 : 0))
                     .frame(width: 14)
                 Text(title.uppercased()).font(.system(size: 12, weight: .semibold)).kerning(0.8)
-                    .foregroundColor(Color(white: open ? 0.85 : 0.62)).lineLimit(1).minimumScaleFactor(0.7)
-                Rectangle().fill(Color.white.opacity(0.09)).frame(height: 1)
-                Text("\(count)").font(.system(size: 11, weight: .medium, design: .monospaced)).foregroundColor(Color(white: 0.5))
+                    .foregroundColor((crayon ? (open ? BBCrayonMaterial.ink : BBCrayonMaterial.muted) : Color(white: open ? 0.85 : 0.62))).lineLimit(1).minimumScaleFactor(0.7)
+                Rectangle().fill((crayon ? BBCrayonMaterial.edge.opacity(0.50) : Color.white.opacity(0.09))).frame(height: 1)
+                Text("\(count)").font(.system(size: 11, weight: .medium, design: .monospaced)).foregroundColor((crayon ? BBCrayonMaterial.muted : Color(white: 0.5)))
             }
             .padding(.horizontal, 6)
             .frame(minHeight: 40)
@@ -311,12 +328,13 @@ struct BBFolderHeading: View {
 
 /// The small lamp on a browser row: a dark ring, lit in the face's light on the selected row.
 struct BBRowLamp: View {
+    @Environment(\.bbCrayon) private var crayon
     let on: Bool
     let accent: Color
     var body: some View {
         ZStack {
-            Circle().fill(Color(white: 0.04))
-            Circle().strokeBorder(Color(white: on ? 0.75 : 0.45), lineWidth: 1.4)
+            Circle().fill((crayon ? BBCrayonMaterial.inset : Color(white: 0.04)))
+            Circle().strokeBorder((crayon ? BBCrayonMaterial.edge : Color(white: on ? 0.75 : 0.45)), lineWidth: 1.4)
             if on {
                 Circle().fill(accent).padding(4).shadow(color: accent, radius: 3)
             }
@@ -327,6 +345,7 @@ struct BBRowLamp: View {
 
 /// A KITS / PATTERNS row: lamp, name and its details, a check when it's the one loaded.
 struct BBBrowserRow: View {
+    @Environment(\.bbCrayon) private var crayon
     let title: String
     let detail: String?
     let selected: Bool
@@ -338,10 +357,10 @@ struct BBBrowserRow: View {
             HStack(spacing: 12) {
                 BBRowLamp(on: selected, accent: accent)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.system(size: 16, weight: .medium)).foregroundColor(Color(white: selected ? 0.98 : 0.9))
+                    Text(title).font(.system(size: 16, weight: .medium)).foregroundColor((crayon ? BBCrayonMaterial.ink : Color(white: selected ? 0.98 : 0.9)))
                         .lineLimit(1).minimumScaleFactor(0.7)
                     if let detail {
-                        Text(detail).font(.system(size: 11.5, weight: .medium, design: .monospaced)).foregroundColor(Color(white: 0.58)).lineLimit(1)
+                        Text(detail).font(.system(size: 11.5, weight: .medium, design: .monospaced)).foregroundColor((crayon ? BBCrayonMaterial.muted : Color(white: 0.58))).lineLimit(1)
                     }
                 }
                 Spacer(minLength: 6)
@@ -362,19 +381,20 @@ struct BBBrowserRow: View {
 
 /// The search field at the top of KITS and PATTERNS.
 struct BBPanelSearch: View {
+    @Environment(\.bbCrayon) private var crayon
     @Binding var text: String
     let prompt: String
 
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass").font(.system(size: 15, weight: .medium)).foregroundColor(Color(white: 0.6))
-            TextField("", text: $text, prompt: Text(prompt).foregroundColor(Color(white: 0.5)))
-                .font(.system(size: 15)).foregroundColor(Color(white: 0.92))
+            Image(systemName: "magnifyingglass").font(.system(size: 15, weight: .medium)).foregroundColor((crayon ? BBCrayonMaterial.muted : Color(white: 0.6)))
+            TextField("", text: $text, prompt: Text(prompt).foregroundColor((crayon ? BBCrayonMaterial.muted : Color(white: 0.5))))
+                .font(.system(size: 15)).foregroundColor((crayon ? BBCrayonMaterial.ink : Color(white: 0.92)))
                 .textInputAutocapitalization(.characters).disableAutocorrection(true)
                 .accessibilityIdentifier("hwMenuSearch")
             if !text.isEmpty {
                 Button { text = "" } label: {
-                    Image(systemName: "xmark.circle.fill").foregroundColor(Color(white: 0.55)).frame(width: 44, height: 44).contentShape(Rectangle())
+                    Image(systemName: "xmark.circle.fill").foregroundColor((crayon ? BBCrayonMaterial.muted : Color(white: 0.55))).frame(width: 44, height: 44).contentShape(Rectangle())
                 }
                 .accessibilityLabel("Clear search")
             }
@@ -437,6 +457,7 @@ enum BBFolderMemory {
 /// The KITS browser: every factory kit under its genre and mode, then your own. Picking a kit loads
 /// its sounds only (the pattern keeps playing) and the browser stays open so you can try the next.
 struct KitBrowserPanel: View {
+    @Environment(\.bbCrayon) private var crayon
     @ObservedObject var controller: KnockController
     /// Face 1 plays the kick of a kit you pick, as its KITS browser always has.
     var audition = false
@@ -493,7 +514,7 @@ struct KitBrowserPanel: View {
     private var currentID: String { controller.state.userKit.map { "user:" + $0 } ?? controller.state.kitID }
 
     var body: some View {
-        let accent = SamplerSkin.of(finish).glow
+        let accent = crayon ? BBCrayonMaterial.pigment(finish) : SamplerSkin.of(finish).glow
         VStack(spacing: 0) {
             BBPanelSearch(text: $query, prompt: "Search kits")
             ScrollViewReader { proxy in
@@ -555,6 +576,7 @@ struct KitBrowserPanel: View {
 /// own. Loading one goes through the same load the old menus used, so UPDATE SOUNDS, UPDATE TEMPO
 /// and FOLLOW DAW keep their meaning.
 struct PatternBrowserPanel: View {
+    @Environment(\.bbCrayon) private var crayon
     @ObservedObject var controller: KnockController
     /// Face 1 keeps INIT at the top, as its PRESETS browser had.
     var showInit = false
@@ -607,7 +629,7 @@ struct PatternBrowserPanel: View {
     }
 
     var body: some View {
-        let accent = SamplerSkin.of(finish).glow
+        let accent = crayon ? BBCrayonMaterial.pigment(finish) : SamplerSkin.of(finish).glow
         VStack(spacing: 0) {
             BBPanelSearch(text: $query, prompt: "Search patterns")
             ScrollViewReader { proxy in
@@ -664,12 +686,13 @@ struct PatternBrowserPanel: View {
 /// Holding Face 1's MODERN button (Tyrone, Oct 24): Modern's two faces, so the face is right there
 /// instead of deep in MENU. Picking one also switches to Modern, like MENU's Modern faceplate rows.
 struct FacePickerPanel: View {
+    @Environment(\.bbCrayon) private var crayon
     @ObservedObject var controller: KnockController
     @Environment(\.bbMenuCenter) private var center
     @Environment(\.seqFinish) private var finish
 
     var body: some View {
-        let accent = SamplerSkin.of(finish).glow
+        let accent = crayon ? BBCrayonMaterial.pigment(finish) : SamplerSkin.of(finish).glow
         VStack(alignment: .leading, spacing: 4) {
             ForEach([false, true], id: \.self) { plat in
                 BBBrowserRow(title: plat ? "PLATINUM" : "DEFAULT", detail: plat ? "Brushed silver" : "Modern black",
@@ -691,6 +714,7 @@ struct FacePickerPanel: View {
 /// Track Settings, Open Sample Editor, Solo, Load Sample, Clear Sample. There's no Remove here
 /// (Tyrone, Oct 21); the STEPS fills moved to the grid's right-click menu (Oct 23).
 struct TrackMenuPanel: View {
+    @Environment(\.bbCrayon) private var crayon
     @ObservedObject var controller: KnockController
     let pad: Int
     let settings: () -> Void
@@ -702,7 +726,7 @@ struct TrackMenuPanel: View {
     @Environment(\.seqFinish) private var finish
 
     var body: some View {
-        let accent = SamplerSkin.of(finish).glow
+        let accent = crayon ? BBCrayonMaterial.pigment(finish) : SamplerSkin.of(finish).glow
         let solo = controller.soloPads[pad]
         let loaded = controller.state.pads[pad].sampleFile != nil
         ScrollView {
@@ -730,6 +754,7 @@ struct TrackMenuPanel: View {
 
 /// A row of the track menu: icon, title (and a small caption), then a chevron or a switch.
 struct BBActionRow<Icon: View>: View {
+    @Environment(\.bbCrayon) private var crayon
     enum Trailing { case chevron, toggle(Bool), plain }
     @ViewBuilder let icon: () -> Icon
     let title: String
@@ -749,18 +774,18 @@ struct BBActionRow<Icon: View>: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 12) {
-                icon().font(.system(size: 17, weight: .regular)).foregroundColor(Color(white: enabled ? 0.88 : 0.4))
+                icon().font(.system(size: 17, weight: .regular)).foregroundColor((crayon ? BBCrayonMaterial.ink.opacity(enabled ? 1 : 0.45) : Color(white: enabled ? 0.88 : 0.4)))
                     .frame(width: 26, height: 26)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(title).font(.system(size: 16, weight: .medium)).foregroundColor(Color(white: enabled ? 0.93 : 0.45)).lineLimit(1)
+                    Text(title).font(.system(size: 16, weight: .medium)).foregroundColor((crayon ? BBCrayonMaterial.ink.opacity(enabled ? 1 : 0.45) : Color(white: enabled ? 0.93 : 0.45))).lineLimit(1)
                     if let caption {
-                        Text(caption).font(.system(size: 11, weight: .medium, design: .monospaced)).foregroundColor(Color(white: 0.55)).lineLimit(1)
+                        Text(caption).font(.system(size: 11, weight: .medium, design: .monospaced)).foregroundColor((crayon ? BBCrayonMaterial.muted : Color(white: 0.55))).lineLimit(1)
                     }
                 }
                 Spacer(minLength: 6)
                 switch trailing {
                 case .chevron:
-                    Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundColor(Color(white: enabled ? 0.6 : 0.3))
+                    Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundColor((crayon ? BBCrayonMaterial.muted.opacity(enabled ? 1 : 0.45) : Color(white: enabled ? 0.6 : 0.3)))
                 case .toggle(let on):
                     BBSwitchPill(on: on, accent: accent)
                 case .plain:
@@ -793,26 +818,29 @@ private struct OptionalID: ViewModifier {
 
 /// Solo's switch: a dark pill with a lamp, lit in the face's light when it's on.
 struct BBSwitchPill: View {
+    @Environment(\.bbCrayon) private var crayon
     let on: Bool
     let accent: Color
     var body: some View {
         HStack(spacing: 7) {
             Circle().fill(on ? accent : Color(white: 0.35)).frame(width: 9, height: 9)
                 .shadow(color: on ? accent : .clear, radius: 3)
-            Text(on ? "ON" : "OFF").font(.system(size: 13, weight: .semibold)).foregroundColor(on ? Color(white: 0.95) : Color(white: 0.6))
+            Text(on ? "ON" : "OFF").font(.system(size: 13, weight: .semibold)).foregroundColor(crayon ? BBCrayonMaterial.ink : on ? Color(white: 0.95) : Color(white: 0.6))
         }
         .padding(.horizontal, 10).frame(height: 28)
-        .background(Capsule().fill(Color(white: 0.03)).overlay(Capsule().strokeBorder(Color(white: on ? 0.5 : 0.3), lineWidth: 1)))
+        .background(Capsule().fill(crayon ? BBCrayonMaterial.inset : Color(white: 0.03))
+            .overlay(Capsule().strokeBorder(crayon ? BBCrayonMaterial.edge : Color(white: on ? 0.5 : 0.3), lineWidth: 1)))
     }
 }
 
 /// Delete for one of your own kits or presets.
 struct BBTrashButton: View {
+    @Environment(\.bbCrayon) private var crayon
     let label: String
     let action: () -> Void
     var body: some View {
         Button(action: action) {
-            Image(systemName: "trash").font(.system(size: 15)).foregroundColor(Color(white: 0.7))
+            Image(systemName: "trash").font(.system(size: 15)).foregroundColor((crayon ? BBCrayonMaterial.muted : Color(white: 0.7)))
                 .frame(width: 44, height: BBPanelMetrics.rowH)
                 .background(BBRowWell(accent: .clear))
         }
@@ -822,9 +850,10 @@ struct BBTrashButton: View {
 }
 
 private struct BBEmptyNote: View {
+    @Environment(\.bbCrayon) private var crayon
     let text: String
     var body: some View {
-        Text(text).font(.system(size: 13)).foregroundColor(Color(white: 0.55))
+        Text(text).font(.system(size: 13)).foregroundColor((crayon ? BBCrayonMaterial.muted : Color(white: 0.55)))
             .frame(maxWidth: .infinity).padding(.vertical, 18)
     }
 }

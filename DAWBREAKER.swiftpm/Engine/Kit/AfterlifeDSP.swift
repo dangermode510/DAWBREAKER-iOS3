@@ -93,7 +93,11 @@ private struct RawLine {
     }
 }
 
-final class AfterlifeDSP: KitEffectDSP, KitClockedEffect {
+final class AfterlifeDSP: KitEffectDSP, KitClockedEffect, KitSidechainDSP {
+    private var externalKey = ExternalDetectorKey()
+    func setSidechain(left: UnsafePointer<Float>?, right: UnsafePointer<Float>?, frames: Int) {
+        externalKey.set(left: left, right: right, frames: frames)
+    }
     var transportClock: HostClockBox?
     var latencySamples: Int { 0 }
     var silentTailSeconds: Double { max(tail, ReverbTiming.maxSeconds + Afterlife.maxReverse * 2 + 1.5) }
@@ -169,6 +173,7 @@ final class AfterlifeDSP: KitEffectDSP, KitClockedEffect {
     }
 
     func reset() {
+        externalKey.clear()
         guard prepared else { return }
         for k in 0..<8 { lines[k].clear(); lowState[k] = 0; highState[k] = 0; lineOut[k] = 0 }
         for k in 0..<16 { dcState[k] = 0 }
@@ -199,7 +204,9 @@ final class AfterlifeDSP: KitEffectDSP, KitClockedEffect {
     }
 
     func process(_ block: StereoBlock, _ v: KitValues) {
+        defer { externalKey.clear() }
         guard prepared else { return }
+        let key = externalKey
         let frames = block.frames
         let scale = Afterlife.sizeScale(v[Afterlife.size])
         let decay = v[Afterlife.decay]
@@ -371,7 +378,8 @@ final class AfterlifeDSP: KitEffectDSP, KitClockedEffect {
             let mid = 0.5 * (wl + wr), side = 0.5 * (wl - wr) * width
             wl = mid + side; wr = mid - side
             (wl, wr) = wetEQ.wet(wl, wr)
-            let dg = duck.gain(inL, inR)
+            let (keyL, keyR) = key.pair(i, inL, inR)
+            let dg = duck.gain(keyL, keyR)
             if v.f(Afterlife.duck) > 0 { wl *= dg; wr *= dg }
             peak = max(peak, abs(wl), abs(wr))
             let wet = mixRamp.next()

@@ -180,6 +180,40 @@ enum BeatGridSelfTest {
               && BeatGrid.freePlaceBeat(0, length: 8, beatsPerBar: 4, taken: [(0, 13), (40, 48)]) == 16
               && BeatGrid.freePlaceBeat(0, length: 8, beatsPerBar: 4, taken: [(8, 16)]) == 0,
               "R SEQ PLACE: PIANO ROLL clips never land on top of a lane's clips; they move on to the next free bar")
+        // R SEQ RECORD: Cycle remains exact, no Cycle uses the current bar; one shared
+        // destination clears overlaps from all participating lanes.
+        let cycleRecord = BeatGrid.recordSpan(cycleOn: true, cycleStart: 16.5, cycleEnd: 23,
+                                             playhead: 40, patternLength: 8, beatsPerBar: 4, limit: 128)
+        check(cycleRecord == BeatGrid.RecordSpan(start: 16.5, end: 23),
+              "R SEQ RECORD: active cycle locators must supply the full exact range")
+        let offCycle = BeatGrid.recordSpan(cycleOn: false, cycleStart: 0, cycleEnd: 16, playhead: 22.75,
+                                          patternLength: 8, beatsPerBar: 4, limit: 128)
+        check(offCycle == BeatGrid.RecordSpan(start: 20, end: 28),
+              "R SEQ RECORD: disabled cycle must use the bar containing the playhead")
+        check(BeatGrid.recordSpan(cycleOn: false, cycleStart: 0, cycleEnd: 4, playhead: 9.5,
+                                  patternLength: 3, beatsPerBar: 3, limit: 128) == BeatGrid.RecordSpan(start: 9, end: 12),
+              "R SEQ RECORD: bar alignment must follow the project's meter")
+        check(BeatGrid.recordSpan(cycleOn: true, cycleStart: 12, cycleEnd: 12, playhead: 0,
+                                  patternLength: 4, beatsPerBar: 4, limit: 128) == nil
+              && BeatGrid.recordSpan(cycleOn: false, cycleStart: 0, cycleEnd: 4, playhead: .nan,
+                                     patternLength: 4, beatsPerBar: 4, limit: 128) == nil
+              && BeatGrid.recordSpan(cycleOn: false, cycleStart: 0, cycleEnd: 4, playhead: 124,
+                                     patternLength: 8, beatsPerBar: 4, limit: 128) == nil,
+              "R SEQ RECORD: invalid or out-of-bounds spans cannot make clips")
+        let requested = BeatGrid.RecordSpan(start: 8, end: 16)
+        check(!requested.overlaps(start: 0, end: 8) && !requested.overlaps(start: 16, end: 20)
+              && requested.overlaps(start: 7, end: 8.001) && requested.overlaps(start: 15.999, end: 20),
+              "R SEQ RECORD: touching endpoints are free and actual overlaps are not")
+        check(BeatGrid.nextRecordSpan(requested, beatsPerBar: 4, limit: 128,
+                                      taken: [(0, 12), (16, 21), (60, 80)]) == BeatGrid.RecordSpan(start: 24, end: 32),
+              "R SEQ RECORD: Next Free must move the entire take past occupied ranges on every lane")
+        check(BeatGrid.nextRecordSpan(requested, beatsPerBar: 4, limit: 128,
+                                      taken: [(8, 12.00001)]) == BeatGrid.RecordSpan(start: 16, end: 24),
+              "R SEQ RECORD: a near-grid endpoint may never be rounded to an overlap")
+        check(BeatGrid.nextRecordSpan(requested, beatsPerBar: 4, limit: 16,
+                                      taken: [(8, 12)]) == nil,
+              "R SEQ RECORD: a full timeline must have no Next Free result")
+
         // R SEQ HALF TIME: the pattern plays at half speed (each step an 1/8, twice the bars, same
         // tempo); the steps never change; the loop, the ruler and the clips follow; SWING moves off 1/8s.
         var half = settings
