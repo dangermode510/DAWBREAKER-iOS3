@@ -17,6 +17,38 @@ work=$(mktemp -d)
 fail=0
 
 # Source rules.
+# MIXER CHROME: the actual dock owns the window title, grip, maximize and close;
+# neither toolbar repeats that title. Keep both narrow and wide functional controls.
+if ! grep -Fq 'dockBar(title: "MIXER", dock: .mixer, close: { session.mixerPaneOpen = false }, grabber: true' "$app/UI/RootView.swift"; then
+  echo "  FAIL the mixer must keep its titled, resizable, closable dock"; fail=1
+fi
+if awk '/^struct AltMixerView:/,/^private struct AltStrip:/' "$app/UI/AltMixer.swift" | grep -nE 'AltWindowTitle|Text\("(Mixer|MIXER)"\)'; then
+  echo "  FAIL the mixer's controls repeat its dock title"; fail=1
+fi
+if ! awk '/^    private func compactHeader\(/,/^    private var previewMenu/' "$app/UI/AltMixer.swift" | grep -Fq 'addTrackMenu(compact: true)'; then
+  echo "  FAIL the narrow mixer lost its pinned Add action"; fail=1
+fi
+if ! awk '/^    private var header: some View/,/^    }/' "$app/UI/AltMixer.swift" | grep -Fq 'AltSegmented(options: ["Tracks", "Returns"]'; then
+  echo "  FAIL the wide mixer lost its Tracks/Returns selector"; fail=1
+fi
+if ! awk '/^    private var header: some View/,/^    }/' "$app/UI/AltMixer.swift" | grep -Fq 'addTrackMenu()'; then
+  echo "  FAIL the wide mixer lost its Add Track action"; fail=1
+fi
+for page in Tracks Returns VCAs Master; do
+  if ! awk '/^    private func compactHeader\(/,/^    private var previewMenu/' "$app/UI/AltMixer.swift" | grep -Fq "Label(\"$page\""; then
+    echo "  FAIL the narrow mixer lost its $page page"; fail=1
+  fi
+done
+for fn in 'HelpButton(window: "Mixer")' 'MixGroupsKey()' 'MixSnapshotsMenu()' 'previewMenu'; do
+  for section in compactHeader header; do
+    if ! awk -v section="$section" '
+      /^    private (func|var) / { if (seen) exit; if (index($0, section) != 0) seen = 1 }
+      seen { print }
+    ' "$app/UI/AltMixer.swift" | grep -Fq "$fn"; then
+      echo "  FAIL $section lost $fn"; fail=1
+    fi
+  done
+done
 for f in MixerPluginSlots MixerStripParts MixerFolderRail MonitorKey MixerClipDrag; do
   if grep -n "@EnvironmentObject.*Session$\|@EnvironmentObject.*: Session\b" "$app/UI/$f.swift"; then
     echo "  FAIL UI/$f.swift: a mixer strip part watches the whole session (use @SessionRef)"; fail=1
