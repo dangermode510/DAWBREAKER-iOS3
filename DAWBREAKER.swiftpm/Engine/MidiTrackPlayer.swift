@@ -1224,16 +1224,25 @@ final class MidiTrackPlayer {
         var at = 0.0                           // frames into the block where `b0` sits
         while left > 1e-12 {
             if previewLoopReset {
-                let frame = min(frames - 1, max(0, Int((at + 1e-6).rounded(.down))))
+                let frame = max(0, Int((at + 1e-6).rounded(.down)))
+                // A round-off sliver of beat time can remain at the end of a block.
+                // Keep the boundary reset pending for the next block rather than
+                // moving it (and its release/attack) one sample earlier.
+                guard frame < frames else { break }
                 resetPreviewControllers(out, &n, capacity: capacity, frame: frame)
                 previewLoopReset = false
             }
             let end = min(b0 + left, length)
             while previewCursor < events.count && events[previewCursor].beat < end {
                 let e = events[previewCursor]
-                previewCursor += 1
                 // A whole frame a hair short in floating point is that frame, not the one before.
-                let frame = min(frames - 1, max(0, Int((at + (e.beat - b0) * fpb + 1e-6).rounded(.down))))
+                let frame = max(0, Int((at + (e.beat - b0) * fpb + 1e-6).rounded(.down)))
+                // Float beat arithmetic can make an event exactly on the next
+                // block's first sample compare just below this block's end beat.
+                // Reject that offset without consuming the event; it must not be
+                // clamped to the final sample of this block.
+                guard frame < frames else { break }
+                previewCursor += 1
                 if let voice = e.voice {
                     playNativePreview(voice, playback: playback, out, &n, capacity: capacity, frame: frame)
                     continue
