@@ -16,9 +16,31 @@ import Foundation
             let url = SampleLink.url(raw)!
             check(SampleLink.videoID(url) == expected, "recognized page")
             check(SampleLink.playbackProvider(url), "provider refused before download")
+            check(SampleLink.playbackPreview(url)?.absoluteString == "https://www.youtube.com/watch?v=\(expected)", "canonical preview") // names-check: synthetic provider URL
         }
         for raw in ["https://r1.googlevideo.com/videoplayback", "https://www.youtube-nocookie.com/embed/abcDEF12345", "https://youtube.com/playlist?list=broken"] { // names-check: synthetic provider URL
             check(SampleLink.playbackProvider(SampleLink.url(raw)!), "known provider host")
+        }
+        let canonical = "https://www.youtube.com/watch?v=abcDEF12345" // names-check: synthetic provider URL
+        for raw in [
+            "https://youtu.be/abcDEF12345?si=tracking&next=https://evil.example.org/", // names-check: synthetic provider URL
+            "http://m.youtube.com:80/live/abcDEF12345#t=20", // names-check: synthetic provider URL
+            "https://www.youtube-nocookie.com/embed/abcDEF12345", // names-check: synthetic provider URL
+            "https://www.youtube.com:443/watch?v=abcDEF12345&list=abc&autoplay=1" // names-check: synthetic provider URL
+        ] {
+            check(SampleLink.playbackPreview(SampleLink.url(raw)!)?.absoluteString == canonical, "strip tracking, preserve only ID and HTTPS")
+        }
+        for raw in [
+            "https://www.youtube.com.evil.example.org/watch?v=abcDEF12345", // names-check: synthetic provider URL
+            "https://www.youtube.com:8443/watch?v=abcDEF12345", // names-check: synthetic provider URL
+            "https://r1.googlevideo.com/videoplayback", // names-check: synthetic provider URL
+            "https://youtu.be/short", // names-check: synthetic provider URL
+            "https://youtu.be/abcDEF12345/other", // names-check: synthetic provider URL
+            "https://www.youtube.com/watch?v=INVALID!123", // names-check: synthetic provider URL
+            "https://www.youtube.com/playlist?list=abc", // names-check: synthetic provider URL
+            "https://media.example.org/original.wav"
+        ] {
+            check(SampleLink.url(raw).flatMap(SampleLink.playbackPreview) == nil, "refuse invalid/non-playback endpoints")
         }
         for raw in ["https://media.example.org/original.wav", "https://cdn.example.org/audio.m4a?token=example", "https://storage.example.org/a.mp4"] {
             let u = SampleLink.url(raw)!
