@@ -51,6 +51,32 @@ import Foundation
 // The stack is a normal Summing Stack (Model/TrackStacks.swift): collapse, mute / solo, Flatten,
 // Delete, Save Patch all work. A lane's notes are pads, so Scale Lock leaves them alone.
 
+/// A pending recording is a snapshot, not a live reference to whatever project happens to be
+/// selected when the dialog closes. The destination and heard pattern are fixed at Record.
+struct SequencerRecordOffer {
+    let before: Project
+    let mainID: UUID
+    let range: BeatGrid.RecordSpan
+    let nextFree: BeatGrid.RecordSpan?
+    let clips: [UUID: Region]
+    let overlapCount: Int
+
+    var message: String {
+        let noun = overlapCount == 1 ? "clip" : "clips"
+        let meter = Double(before.timeSignature.beatsPerBar)
+        let bar = Int((range.start / meter + 1e-9).rounded(.down)) + 1
+        let move: String
+        if let nextFree {
+            let nextBar = Int((nextFree.start / meter + 1e-9).rounded(.down)) + 1
+            move = "Next Free Range records at bar \(nextBar), keeping existing clips. "
+        } else { move = "No later range is free. " }
+        return "The range at bar \(bar) overlaps \(overlapCount) MIDI \(noun). " + move
+            + "Replace Range replaces only that time, keeping content on either side. Both choices can be undone."
+    }
+}
+
+enum SequencerRecordChoice: Equatable { case replaceRange, nextFreeRange }
+
 extension Project {
     /// The step sequencer a track belongs to: its own id for a main, the main's for a lane.
     func sequencerMainID(for id: UUID) -> UUID? {
@@ -940,44 +966,133 @@ extension Session {
     /// first one placed). One undo step.
     /// ROLL on a lane that is off with a clip out makes nothing: it opens that clip.
     /// `rowID`: that lane only (ROLL, NEW). `focus`: the toolbar's picked lane, opened if it got a clip.
-    /// Capture independent copies of the active patterns into the selected cycle.
-    /// Existing clips are never overwritten; the take is one undoable edit.
-    func recordSequencerPatterns(mainID: UUID) {
+    /// The Step Sequencer's red button is the same capture operation as transport Record,
+    /// explicitly targeting this sequencer instead of arming the selected MIDI lane.
+    func recordSequencerFromWindow(mainID: UUID) {
+        if waitsForExport("RECORDING") { return }
+        liveLAN?.endForUnsupportedRuntime("Recording")
+        learnTouched(.command(.record))
+        if takeInProgress { stop(); return }
+        recordSequencerPatterns(mainID: mainID)
+    }
+
+    /// Capture the actual played MIDI regions (including advanced directions, rates, conditions,
+    /// swing, key-follow and controller automation), not the raw step notes. No region is
+    /// changed when a choice is needed. An accepted take is one undoable project edit.
+    func recordSequencerPatterns(mainID: UUID, playhead: Double? = nil) {
+        if waitsForExport("RECORDING") { return }
+        guard sequencerRecordOffer == nil else { return }
+        guard liveEditBase == nil else { flash("FINISH THE CURRENT EDIT BEFORE RECORDING"); return }
         guard let s = project.track(mainID)?.sequencer else { return }
-        let tr = project.transport
-        let start = tr.loopEnabled ? tr.loopStartBeats : 0
-        let length = tr.loopEnabled ? tr.loopEndBeats - start : s.patternLengthBeats
-        guard length > 0 else { return }
-        var clips: [UUID: Region] = [:]
-        for row in project.sequencerRows(mainID) {
-            guard BeatGrid.lanePlaysSteps(row.seqLane, regions: row.regions, mode: project.editLaneMode(mainID)) else { continue }
-            let notes = Project.lanePattern(row, settings: s)
-            guard !notes.isEmpty else { continue }
-            guard !row.regions.contains(where: { $0.kind == .midi && $0.startBeats < start + length && $0.endBeats > start }) else {
-                flash("CHOOSE AN EMPTY RECORDING RANGE")
-                return
-            }
-            var clip = BeatGrid.clip(name: row.name, notes: notes, settings: s, at: start)
-            clip.lengthBeats = length
-            clip.looped = true
-            clip.loopLengthBeats = s.patternLengthBeats
-            clips[row.id] = clip
+        guard project.sequencerOn(mainID) else {
+            flash("TURN THE SEQUENCER ON TO RECORD ITS PATTERN"); return
         }
-        guard !clips.isEmpty else { flash("LIGHT SOME STEPS FIRST"); return }
-        let captured = clips
+        let tr = project.transport
+        let beatsPerBar = Double(project.timeSignature.beatsPerBar)
+        let limit = SongEnd.beats(bars: SongEnd.maximumBars, beatsPerBar: project.timeSignature.beatsPerBar)
+        guard let range = BeatGrid.recordSpan(cycleOn: tr.loopEnabled, cycleStart: tr.loopStartBeats,
+                                          cycleEnd: tr.loopEndBeats, playhead: playhead ?? playheadBeats,
+                                          patternLength: s.patternLengthBeats, beatsPerBar: beatsPerBar,
+                                          limit: limit) else {
+            flash("NO VALID RECORDING RANGE"); return
+        }
+        // Preserve the live phase: the pattern runs from Cycle start, or bar 1 without Cycle.
+        // Capturing a later bar clips that existing phase rather than restarting its first step.
+        let liveSpan = BeatGrid.auditionSpan(cycleOn: tr.loopEnabled, cycleStart: tr.loopStartBeats,
+                                          cycleEnd: tr.loopEndBeats, songEnd: project.songEndBeats)
+        var clips: [UUID: Region] = [:]
+        var occupied: [(start: Double, end: Double)] = []
+        for row in project.sequencerRows(mainID) {
+            guard BeatGrid.lanePlaysSteps(project.playingLane(row), regions: row.regions,
+                                          mode: project.laneMode(mainID)) else { continue }
+            let notes = Project.lanePattern(row, settings: s)
+            let controllers = (s.autoRows ?? []).contains { $0.trackID == row.id && $0.on && $0.target.isController }
+            guard !notes.isEmpty || controllers else { continue }
+            if row.frozenClipID != nil {
+                flash(FreezeLock.message(track: row.name, part: .arm)); return
+            }
+            let audition = project.sequencerAudition(row, settings: s, start: liveSpan.start,
+                                                     end: max(liveSpan.end, range.end))
+            guard var clip = audition.sequencerSlice(from: range.start, to: range.end),
+                  clip.startBeats == range.start, abs(clip.lengthBeats - range.length) < 1e-9 else {
+                flash("COULDN'T CAPTURE THE COMPLETE RECORDING RANGE"); return
+            }
+            clip.id = UUID()
+            clips[row.id] = clip
+            occupied += row.regions.filter { $0.kind == .midi }.map { ($0.startBeats, $0.endBeats) }
+        }
+        guard !clips.isEmpty else {
+            flash("LIGHT SOME STEPS OR TURN ON A LANE PATTERN TO RECORD"); return
+        }
+        let overlaps = occupied.filter { range.overlaps(start: $0.start, end: $0.end) }.count
+        let offer = SequencerRecordOffer(before: project, mainID: mainID, range: range,
+                                         nextFree: overlaps == 0 ? range :
+                                            BeatGrid.nextRecordSpan(range, beatsPerBar: beatsPerBar,
+                                                                    limit: limit, taken: occupied),
+                                         clips: clips, overlapCount: overlaps)
+        if overlaps == 0 { finishSequencerRecording(offer, choice: .nextFreeRange) }
+        else { sequencerRecordOffer = offer }
+    }
+
+    func cancelSequencerRecording() { sequencerRecordOffer = nil }
+
+    func finishSequencerRecording(_ offer: SequencerRecordOffer, choice: SequencerRecordChoice) {
+        sequencerRecordOffer = nil
+        if waitsForExport("RECORDING") { return }
+        // Nothing selected/edited/renamed since the request may be overwritten by a stale choice.
+        guard project == offer.before, liveEditBase == nil, !takeInProgress else {
+            flash("PROJECT CHANGED · PRESS RECORD AGAIN"); return
+        }
+        let destination: BeatGrid.RecordSpan
+        switch choice {
+        case .replaceRange: destination = offer.range
+        case .nextFreeRange:
+            guard let next = offer.nextFree else { flash("NO FREE RECORDING RANGE"); return }
+            destination = next
+        }
+        let clips = offer.clips
         edit("Record sequencer patterns") { p in
-            for (id, clip) in captured {
+            for (id, captured) in clips {
                 p.update(id) { t in
-                    t.regions.append(clip)
+                    var clip = captured
+                    clip.startBeats = destination.start
                     var lane = t.seqLane ?? BeatLane()
-                    lane.clipIDs = (lane.clipIDs ?? []) + [clip.id]
+                    var replacedIDs: [UUID: [UUID]] = [:]
+                    if choice == .replaceRange {
+                        t.regions = t.regions.flatMap { old in
+                            guard old.kind == .midi,
+                                  destination.overlaps(start: old.startBeats, end: old.endBeats) else { return [old] }
+                            let kept = old.outsideSequencerRecordSpan(from: destination.start, to: destination.end)
+                            replacedIDs[old.id] = kept.map(\.id)
+                            return kept
+                        }
+                    }
+                    let retained = Set(t.regions.map(\.id))
+                    lane.clipIDs = (lane.clipIDs ?? []).flatMap { replacedIDs[$0] ?? [$0] }
+                        .filter { retained.contains($0) } + [clip.id]
+                    t.regions.append(clip)
                     lane.overrides = false
                     t.seqLane = lane
                 }
             }
+            // Include Song End growth in this exact same undo/redo edit.
+            p.lengthBars = SongEnd.grown(bars: p.lengthBars, toCover: destination.end,
+                                         beatsPerBar: p.timeSignature.beatsPerBar)
         }
-        growSong(to: start + length)
-        flash("SEQUENCER PATTERNS RECORDED")
+        guard clips.allSatisfy({ pair in project.track(pair.key)?.region(pair.value.id) != nil }) else { return }
+        if choice == .replaceRange {
+            let remaining = Set(project.tracks.flatMap { $0.regions.map(\.id) })
+            if let picked = selectedRegionID, !remaining.contains(picked) { selectedRegionID = nil }
+            selectedRegionIDs = selectedRegionIDs.intersection(remaining)
+        }
+        let bar = Int((destination.start / Double(project.timeSignature.beatsPerBar) + 1e-9).rounded(.down)) + 1
+        // Parameter rows affect the live track, not MIDI clip data. Keep those rows intact and
+        // explicitly tell the user when their automation remains in the sequencer.
+        let hasParameterRows = (project.track(offer.mainID)?.sequencer?.autoRows ?? [])
+            .contains { $0.on && !$0.target.isController }
+        let replay = project.playbackMode == .pattern ? " · SONG MODE TO HEAR CLIPS" :
+            (project.patternFocusID == offer.mainID ? " · SEQUENCER OFF TO HEAR CLIPS" : "")
+        flash("SEQUENCER RECORDED AT BAR \(bar)" + replay + (hasParameterRows ? " · PLUG-IN AUTOMATION STAYS IN SEQUENCER" : ""))
     }
 
     func placeSequencerClips(mainID: UUID, rowID: UUID? = nil, focus: UUID? = nil) {

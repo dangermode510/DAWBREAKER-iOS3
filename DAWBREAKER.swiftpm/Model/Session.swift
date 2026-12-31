@@ -481,6 +481,8 @@ final class Session: ObservableObject {
     let modulationEdits = ModulationEdits()
     /// ⌘J on audio regions from several tracks asks Mono or Stereo Mixdown first (RootView).
     @Published var joinMixdownAsk: JoinMixdownAsk? = nil
+    /// Record collision asks for an explicit destination before changing any lane clips.
+    @Published var sequencerRecordOffer: SequencerRecordOffer? = nil
     /// Copied notes (Cmd-C), relative to the earliest one.
     var noteClipboard: [MidiNote] = []
     /// What the last Cut / Copy took, so ⌘V pastes that: clips in the Tracks area, notes in the

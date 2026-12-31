@@ -331,6 +331,42 @@ struct Region: Codable, Equatable, Identifiable {
         return r
     }
 
+    /// The exact visible MIDI slice used by an explicit sequencer Replace Range. It preserves
+    /// source notes, controls, parameters and take folders; the edit history retains the
+    /// untouched original. Unlike interactive trim, a remainder smaller than a quarter beat
+    /// must not grow back across the replacement boundary.
+    func sequencerSlice(from start: Double, to end: Double) -> Region? {
+        guard kind == .midi, start.isFinite, end.isFinite else { return nil }
+        let lo = max(startBeats, start), hi = min(endBeats, end)
+        guard hi > lo else { return nil }
+        var r = self
+        let delta = lo - startBeats
+        r.startBeats = lo
+        r.lengthBeats = hi - lo
+        if looped {
+            let period = max(loopLengthBeats > 0 ? loopLengthBeats : lengthBeats, Region.minimumLengthBeats)
+            r.loopLengthBeats = period
+            if delta > 0 {
+                var turn = (-delta).truncatingRemainder(dividingBy: period)
+                if turn < 0 { turn += period }
+                r.shiftContent(by: turn, wrap: period, loopOrigin: offsetBeats)
+            }
+        } else {
+            r.offsetBeats += delta
+        }
+        return r
+    }
+
+    /// Keep only content outside the replaced span; unaffected regions keep their identity.
+    /// When both pieces survive, the left keeps the original identity and the right is new.
+    func outsideSequencerRecordSpan(from start: Double, to end: Double) -> [Region] {
+        guard kind == .midi, start.isFinite, end.isFinite, end > start, endBeats > start, startBeats < end else { return [self] }
+        let before = sequencerSlice(from: startBeats, to: start)
+        var after = sequencerSlice(from: end, to: endBeats)
+        if before != nil, after != nil { after?.id = UUID() }
+        return [before, after].compactMap { $0 }
+    }
+
     /// Trim of the end edge: the clip ends at `newEnd`, at least the minimum length; content stays.
     func trimmingEnd(to newEnd: Double) -> Region {
         var r = self
@@ -342,12 +378,13 @@ struct Region: Codable, Equatable, Identifiable {
     /// Moves a MIDI clip's content (notes, controls, every take) later inside the clip; with
     /// `wrap` (a looped clip's repeat length) what passes the repeat's end comes round to its
     /// start, and content already past the repeat (never heard) stays where it is.
-    private mutating func shiftContent(by d: Double, wrap: Double?) {
+    private mutating func shiftContent(by d: Double, wrap: Double?, loopOrigin: Double? = nil) {
         func moved(_ x: Double) -> Double {
             guard let p = wrap else { return x + d }
-            guard x < p else { return x }
+            let origin = loopOrigin ?? 0
+            guard (loopOrigin == nil || x >= origin), x < origin + p else { return x }
             let y = x + d
-            return y >= p ? y - p : y
+            return y >= origin + p ? y - p : y
         }
         for i in notes.indices { notes[i].startBeats = moved(notes[i].startBeats) }
         for i in controls.indices { controls[i].beat = moved(controls[i].beat) }
