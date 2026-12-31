@@ -442,7 +442,7 @@ private struct DAWMenuPressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.background(
             RoundedRectangle(cornerRadius: DAWMenuLook.rowCorner, style: .continuous)
-                .fill(configuration.isPressed ? DAWMenuLook.pressed(palette) : (hovered ? DAWMenuLook.lit(palette) : Color.clear))
+                .fill(configuration.isPressed ? DAWMenuLook.pressed(palette) : (hovered ? DAWMenuLook.lit(palette) : DAWMenuLook.rest(palette)))
         )
     }
 }
@@ -469,7 +469,10 @@ enum DAWMenuLook {
 
     /// The plate under the pointer, and under an open submenu's row.
     static func lit(_ p: ColorPalette) -> Color { p.control.opacity(litCover(p)) }
-    static func litCover(_ p: ColorPalette) -> Double { p.isLight ? 0.70 : 0.85 }
+    static func litCover(_ p: ColorPalette) -> Double { p.spatial ? 1 : (p.isLight ? 0.70 : 0.85) }
+    static func rest(_ p: ColorPalette) -> Color {
+        p.spatial && !p.solidGlass ? p.panel.opacity(SpatialLook.plateOpacity(p)) : .clear
+    }
     /// The plate under a press.
     static func pressed(_ p: ColorPalette) -> Color { p.control }
 

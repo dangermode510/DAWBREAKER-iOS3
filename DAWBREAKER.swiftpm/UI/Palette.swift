@@ -954,9 +954,10 @@ enum PaletteSelfTest {
             for (label, p) in shells {
                 for behind in [PaletteRGB(r: 1, g: 1, b: 1), PaletteRGB(r: 0, g: 0, b: 0), PaletteRGB(hex: 0xE0302A)] {
                     let menu = behind.mixed(with: SpatialLook.smokeRGB(p), SpatialLook.contextMenuOpacity(p))
+                    let row = p.spatial ? menu.mixed(with: p.panelRGB, SpatialLook.plateOpacity(p)) : menu
                     let lit = menu.mixed(with: p.controlRGB, DAWMenuLook.litCover(p))
-                    if PaletteRGB.contrast(p.textPrimaryRGB, menu) < 7 { f.append("Palette \(label): primary text below 7:1 in a menu") }
-                    if PaletteRGB.contrast(p.textSecondaryRGB, menu) < 4.5 { f.append("Palette \(label): secondary text below 4.5:1 in a menu") }
+                    if PaletteRGB.contrast(p.textPrimaryRGB, row) < 7 { f.append("Palette \(label): primary text below 7:1 on a menu row") }
+                    if PaletteRGB.contrast(p.textSecondaryRGB, row) < 4.5 { f.append("Palette \(label): secondary text below 4.5:1 on a menu row") }
                     if PaletteRGB.contrast(p.textPrimaryRGB, lit) < 4.5 { f.append("Palette \(label): primary text below 4.5:1 on a lit menu row") }
                 }
             }
@@ -970,7 +971,8 @@ enum PaletteSelfTest {
             for behind in [white, black, PaletteRGB(hex: 0xE0302A), PaletteRGB(hex: 0x00FF00),
                            PaletteRGB(hex: 0xFFFF00), PaletteRGB(hex: 0x0000FF)] {
                 let dimmed = behind.mixed(with: black, p.isLight ? 0.16 : 0.31)
-                let pane = dimmed.mixed(with: p.popoverRGB, cover)
+                let body = dimmed.mixed(with: p.popoverRGB, cover)
+                let pane = p.spatial ? body.mixed(with: p.panelRGB, SpatialLook.plateOpacity(p)) : body
                 if PaletteRGB.contrast(p.textPrimaryRGB, pane) < 7
                     || PaletteRGB.contrast(p.textSecondaryRGB, pane) < 4.5 {
                     f.append("Palette \(p.id.name): mastery card text contrast")
