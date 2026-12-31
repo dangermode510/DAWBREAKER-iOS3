@@ -425,12 +425,12 @@ struct KeyHost: UIViewRepresentable {
             guard let input = GCKeyboard.coalesced?.keyboardInput else { return }
             input.keyChangedHandler = { [weak self] keyboard, _, keyCode, pressed in
                 guard let self else { return }
-                DispatchQueue.main.async { self.gate.gameControllerSeen = true; self.lastKeyTime = ProcessInfo.processInfo.systemUptime }
+                let now = ProcessInfo.processInfo.systemUptime
                 // ⌘ held: the picked tool (Session.setCmdHeld). ⌥ tap: the tool pie; ⌥ hold: ⌥-drag copy,
                 // ⌥-scroll zoom (Session.setOptionHeld).
                 if keyCode == .leftGUI || keyCode == .rightGUI {
                     let held = pressed || keyboard.button(forKeyCode: keyCode == .leftGUI ? .rightGUI : .leftGUI)?.isPressed == true
-                    DispatchQueue.main.async {
+                    self.dispatchGameKey(at: now) {
                         CmdReadout.shared.log("game keyboard ⌘ \(pressed ? "down" : "up") → held \(held)")
                         ToolCursor.keyboardReportsCommand = true; self.session?.setCmdHeld(held)
                     }
@@ -438,18 +438,17 @@ struct KeyHost: UIViewRepresentable {
                 }
                 if keyCode == .leftAlt || keyCode == .rightAlt {
                     let held = pressed || keyboard.button(forKeyCode: keyCode == .leftAlt ? .rightAlt : .leftAlt)?.isPressed == true
-                    DispatchQueue.main.async { self.session?.setOptionHeld(held) }
+                    self.dispatchGameKey(at: now) { self.session?.setOptionHeld(held) }
                     return
                 }
                 // Both directions must be heard immediately, even when this responder
                 // did not get the UIKit press. Do not treat button-up as the lock light.
                 if keyCode == .capsLock {
-                    let now = ProcessInfo.processInfo.systemUptime
-                    DispatchQueue.main.async { [weak self] in self?.capsGameController(pressed, at: now) }
+                    self.dispatchGameKey(at: now) { self.capsGameController(pressed, at: now) }
                     return
                 }
                 if !pressed {
-                    DispatchQueue.main.async {
+                    self.dispatchGameKey(at: now) {
                         if let input = KeyHost.gcInput[Int(keyCode.rawValue)] { FloatingNavVisibility.shared.keyUp(input) }
                         if !self.padKeyUp(Int(keyCode.rawValue)), let usage = UIKeyboardHIDUsage(rawValue: Int(keyCode.rawValue)) {
                             self.typingKeyUp(usage)
@@ -458,11 +457,23 @@ struct KeyHost: UIViewRepresentable {
                     return
                 }
                 let modifierKey = [GCKeyCode.leftShift, .rightShift, .leftControl, .rightControl].contains(keyCode)
-                DispatchQueue.main.async {
+                self.dispatchGameKey(at: now) {
                     // Any other key: with ⌥ held it is an ⌥ shortcut, not a look for the pie.
                     if !modifierKey { self.session?.keyPressedWithModifier() }
                     self.handleGameControllerKey(keyboard, keyCode)
                 }
+            }
+        }
+
+        /// One main-queue submission per physical event: the source/timestamp and action
+        /// are committed together, including key releases. Never enqueue a second no-op
+        /// task on the UI run loop for every note while the audio engine is busy.
+        private func dispatchGameKey(at now: TimeInterval, perform: @escaping () -> Void) {
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.gate.gameControllerSeen = true
+                self.lastKeyTime = now
+                perform()
             }
         }
 

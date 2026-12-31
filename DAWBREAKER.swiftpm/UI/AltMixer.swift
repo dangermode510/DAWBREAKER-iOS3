@@ -3,7 +3,8 @@ import SwiftUI
 
 // MARK: - The Alternate layout's mixer (Spatial and Precision Dark; UI/ShellTheme.swift)
 //
-// Header: Mixer · Tracks / Returns · + Add Track. One rounded strip per channel: the track's
+// The root dock bar owns the Mixer title and window controls. The toolbar below contains only
+// the Tracks / Returns selector and mixer actions. One rounded strip per channel: the track's
 // icon and name on a plate edged in its colour (hold it for the strip menu), the plug-in slots
 // (MIDI FX, instrument, Audio FX), Efx Rack (tap: the 500-series bays; hold: Efx Rack / MIDI FX), S1 / S2 sends, pan (a virtual knob), M S, the long fader beside
 // a segmented meter with its scale, and the level. The master section on the right: L and R arc
@@ -124,7 +125,7 @@ struct AltMixerView: View {
         let current = paged && active == .master ? "Master" : (paged && active == .vcas ? "VCAs" : tab)
         let symbol = current == "Master" ? "speaker.wave.2" : (current == "Returns" ? "arrow.triangle.branch" : "slider.horizontal.3")
         return HStack(spacing: 4) {
-            // This page picker and Add remain pinned. All other existing header actions may
+            // This page picker and Add remain pinned. All other existing toolbar actions may
             // scroll sideways; they never push either of the primary keys beyond the viewport.
             Menu {
                 Button { tab = "Tracks"; compactPage = .strips } label: {
@@ -198,13 +199,13 @@ struct AltMixerView: View {
         .accessibilityLabel("Add Track")
     }
 
+    /// Only actions here: RootView's DockDragBar already names this window and owns
+    /// resize, maximize and close. Don't repeat its title (or its separator) here.
     private var header: some View {
         HStack(spacing: 14) {
-            AltWindowTitle(title: "Mixer")
-            HelpButton(window: "Mixer")
-            AltRule()
             AltSegmented(options: ["Tracks", "Returns"], selected: tab, segmentWidth: 124, height: 38) { tab = $0 }
             Spacer()
+            HelpButton(window: "Mixer")
             // Mixer groups (links and VCA faders) and saved mixes (Model/MixGroups.swift).
             MixGroupsKey()
             MixSnapshotsMenu()

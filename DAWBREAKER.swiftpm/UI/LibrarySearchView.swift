@@ -292,7 +292,7 @@ struct LibraryResultRow: View {
             Button("Open in " + kind.rawValue) { openImportedFolder?(url, kind) }
         case .offlineSound(let link, let kind):
             Text(link.path)
-            Button("Rescan Library") { LibraryIndex.shared.prepare(session: session) }
+            Button("Rescan Library") { LibraryIndex.shared.prepare(session: session, force: true) }
             Button(role: .destructive) { kind.removeLink(link) } label: { Label("Remove Link", systemImage: "xmark") }
         case .scopedMIDIFile:
             Button("Play") { use(item) }
