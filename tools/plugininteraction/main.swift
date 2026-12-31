@@ -61,7 +61,7 @@ func coveringRows(_ specs: [ParameterSpec]) -> [[Double]] {
 
 // Optional comparison of stationary output at identical absolute sample positions, without
 // parameter changes. Equal-size rerender is the randomness/repeatability control.
-func steadyRender(_ rig: InteractionRig, rate: Double, sizes: [Int]) -> [Float] {
+func steadyRender(_ rig: InteractionRig, rate: Double, sizes: [Int], keyed: Bool = false) -> [Float] {
     let frames = Int(rate * 0.25)
     let values = rig.index.defaults
     let mailbox = KitMailbox(values: values)
@@ -76,7 +76,8 @@ func steadyRender(_ rig: InteractionRig, rate: Double, sizes: [Int]) -> [Float] 
     let l = UnsafeMutablePointer<Float>.allocate(capacity: maxFrames)
     let r = UnsafeMutablePointer<Float>.allocate(capacity: maxFrames)
     let event = UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>.allocate(capacity: 1)
-    defer { l.deallocate(); r.deallocate(); event.deallocate() }
+    let key = UnsafeMutablePointer<Float>.allocate(capacity: maxFrames)
+    defer { l.deallocate(); r.deallocate(); event.deallocate(); key.deallocate() }
     event[0] = .init(sampleOffset: 0, length: 3, b0: 0x90, b1: 48, b2: 100)
     var output = [Float](); output.reserveCapacity(frames*2)
     var frame = 0, blockNo = 0
@@ -89,6 +90,13 @@ func steadyRender(_ rig: InteractionRig, rate: Double, sizes: [Int]) -> [Float] 
             r[k] = Float(0.12*sin(2 * .pi * 173*t) + 0.04*sin(2 * .pi * 4691*t))
         }
         let block = StereoBlock(left: l, right: r, frames: n)
+        if keyed {
+            for k in 0..<n {
+                let t = Double(frame + k) / rate
+                key[k] = (t >= 0.071 && t < 0.075) || (t >= 0.171 && t < 0.175) ? 0.2 : 0
+            }
+            fx?.setSidechain(left: key, right: key, frames: n)
+        }
         fx?.process(block)
         synth?.render(block, midi: event, midiCount: frame == 0 ? 1 : 0)
         for k in 0..<n { output.append(l[k]); output.append(r[k]) }
@@ -129,6 +137,7 @@ for (ordinal, rig) in rigs.enumerated() where ordinal % shardCount == shard && (
     let midi = UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>.allocate(capacity: 1)
     defer { l.deallocate(); r.deallocate(); midi.deallocate() }
     var peak = 0.0
+    var peakStamp = ""
     var rendered = 0
     let canary: Float = 46080
     var stamp = ""
@@ -181,7 +190,8 @@ for (ordinal, rig) in rigs.enumerated() where ordinal % shardCount == shard && (
                 var finite = true
                 for k in 1...size {
                     finite = finite && l[k].isFinite && r[k].isFinite
-                    peak = max(peak, Double(abs(l[k])), Double(abs(r[k])))
+                    let localPeak = max(Double(abs(l[k])), Double(abs(r[k])))
+                    if localPeak > peak { peak = localPeak; peakStamp = stamp + " size " + String(size) }
                 }
                 check(finite, "\(stamp): nonfinite audio, block \(size)")
             }
@@ -254,6 +264,17 @@ for (ordinal, rig) in rigs.enumerated() where ordinal % shardCount == shard && (
             check(finite, "\(rig.name) @\(Int(rate)): steady render nonfinite")
             let repeated = relativeDelta(a,b)
             let variation = relativeDelta(a,c)
+            if ["DETONATOR", "IMPACT", "CHAMBER"].contains(rig.name) {
+                check(repeated <= 1e-6 && variation <= 1e-3,
+                      "\(rig.name) @\(Int(rate)): buffer size changes deterministic stationary output (\(variation))")
+            }
+            if rig.name == "DETONATOR" {
+                let fixedKey = steadyRender(rig, rate: rate, sizes: [256], keyed: true)
+                let mixedKey = steadyRender(rig, rate: rate, sizes: partition, keyed: true)
+                let keyDelta = relativeDelta(fixedKey, mixedKey)
+                check(keyDelta <= 1e-3, "DETONATOR @\(Int(rate)) keyed buffer parity: \(keyDelta)")
+                print("KEY PARTITION DETONATOR @\(Int(rate)): relative RMS \(keyDelta)")
+            }
             if repeated > 1e-6 {
                 print("REVIEW \(rig.name) @\(Int(rate)): baseline not repeatable (\(repeated)); partition comparison unclassified")
             } else if variation > 1e-3 {
@@ -263,7 +284,7 @@ for (ordinal, rig) in rigs.enumerated() where ordinal % shardCount == shard && (
             }
         }
     }
-    if peak > 32 { print("REVIEW \(rig.name): peak above +30 dBFS; extreme controls may intentionally amplify, inspect separately") }
+    if peak > 32 { print("REVIEW \(rig.name): peak above +30 dBFS at \(peakStamp); extreme controls may intentionally amplify, inspect separately") }
 }
 check(registered > 0, "no matching interaction rigs")
 print("R PLUGIN INTERACTION: \(registered) rigs, \(parameterCount) parameter entries (incl prepared variants), \(rowsTested) covering rows, \(framesTested) stereo frames, \(checks) checks, \(failures) failed")
