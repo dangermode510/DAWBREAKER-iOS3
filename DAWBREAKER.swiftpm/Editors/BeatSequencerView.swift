@@ -537,19 +537,18 @@ struct BeatSequencerView: View {
         .accessibilityValue(st.learn.rawValue)
     }
 
-    /// ● record and ▶ play: the song's own transport.
+    /// ● Record commits the heard sequencer pattern to the arrangement; ▶ uses the song transport.
     private var transportKeys: some View {
         HStack(spacing: 10) {
-            Button { session.toggleRecord() } label: {
+            Button { session.recordSequencerFromWindow(mainID: mainID) } label: {
                 Image(systemName: "circle.fill").font(.system(size: 17)).foregroundStyle(StepFace.rec)
                     .frame(width: 52, height: StepFace.chipHeight)
-                    .stepChip(palette, lit: session.recordArmed, tint: StepFace.rec.opacity(0.28))
+                    .stepChip(palette, lit: session.sequencerRecordOffer != nil, tint: StepFace.rec.opacity(0.28))
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help("Record")
-            .accessibilityLabel("Record")
-            .accessibilityValue(session.recordArmed ? "Armed" : "Off")
+            .help("Record pattern into arrangement")
+            .accessibilityLabel("Record pattern into arrangement")
             PlayStateReader(clock.state) { play in
                 Button { session.togglePlay() } label: {
                     Image(systemName: play.playing ? "stop.fill" : "play.fill").font(.system(size: 17)).foregroundStyle(StepFace.go)
