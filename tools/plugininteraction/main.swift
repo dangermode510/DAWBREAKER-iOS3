@@ -61,9 +61,9 @@ func coveringRows(_ specs: [ParameterSpec]) -> [[Double]] {
 
 // Optional comparison of stationary output at identical absolute sample positions, without
 // parameter changes. Equal-size rerender is the randomness/repeatability control.
-func steadyRender(_ rig: InteractionRig, rate: Double, sizes: [Int], keyed: Bool = false) -> [Float] {
-    let frames = Int(rate * 0.25)
-    let values = rig.index.defaults
+func steadyRender(_ rig: InteractionRig, rate: Double, sizes: [Int], keyed: Bool = false, settings: [Double]? = nil, seconds: Double = 0.25) -> [Float] {
+    let frames = Int(rate * seconds)
+    let values = settings ?? rig.index.defaults
     let mailbox = KitMailbox(values: values)
     let clock = HostClockBox(); clock.sampleRate = rate; clock.playing = true
     let fx = rig.effect.map { KitEffectProcessor(typeID: rig.name, index: rig.index, dsp: $0(), mailbox: mailbox) }
@@ -138,6 +138,9 @@ for (ordinal, rig) in rigs.enumerated() where ordinal % shardCount == shard && (
     defer { l.deallocate(); r.deallocate(); midi.deallocate() }
     var peak = 0.0
     var peakStamp = ""
+    var peakRate = 48_000.0
+    var peakSettings = rig.index.defaults
+    var renderSettings = rig.index.defaults
     var rendered = 0
     let canary: Float = 46080
     var stamp = ""
@@ -191,7 +194,7 @@ for (ordinal, rig) in rigs.enumerated() where ordinal % shardCount == shard && (
                 for k in 1...size {
                     finite = finite && l[k].isFinite && r[k].isFinite
                     let localPeak = max(Double(abs(l[k])), Double(abs(r[k])))
-                    if localPeak > peak { peak = localPeak; peakStamp = stamp + " size " + String(size) }
+                    if localPeak > peak { peak = localPeak; peakStamp = stamp + " size " + String(size); peakRate = rate; peakSettings = renderSettings }
                 }
                 check(finite, "\(stamp): nonfinite audio, block \(size)")
             }
@@ -206,6 +209,7 @@ for (ordinal, rig) in rigs.enumerated() where ordinal % shardCount == shard && (
         for (row, values) in rows.enumerated() {
             stamp = "\(rig.name) @\(Int(rate)) row \(row)"
             mailbox.publish(values)
+            renderSettings = values
             handDesign(values, rate)
             renderBlocks(7)
             rowsTested += 1
@@ -221,6 +225,7 @@ for (ordinal, rig) in rigs.enumerated() where ordinal % shardCount == shard && (
             stamp = "\(rig.name) @\(Int(rate)) edit \(s.id.rawValue)"
             values[i] = equal(values[i], s.maximum) ? s.minimum : s.maximum
             mailbox.publish(values)
+            renderSettings = values
             handDesign(values, rate)
             renderBlocks(1)
             verifyTargets(values)
@@ -231,6 +236,7 @@ for (ordinal, rig) in rigs.enumerated() where ordinal % shardCount == shard && (
                 let automation = equal(values[i], s.minimum) ? s.maximum : s.minimum
                 fx?.setParameter(s.id, value: automation)
                 synth?.setAutomatedValue(s.id.rawValue, automation)
+                renderSettings[i] = automation
                 renderBlocks(1)
                 var expected = values
                 expected[i] = automation
@@ -241,6 +247,7 @@ for (ordinal, rig) in rigs.enumerated() where ordinal % shardCount == shard && (
                     check(shown[j].isNaN, "\(stamp): unintended automated readout for \(specs[j].id.rawValue)")
                 }
                 mailbox.setAutomated(Array(repeating: false, count: n))
+                renderSettings = values
                 renderBlocks(1)
                 verifyTargets(values)
             }
@@ -248,6 +255,7 @@ for (ordinal, rig) in rigs.enumerated() where ordinal % shardCount == shard && (
         // Return to saved defaults before the next prepare, and repeat at another rate.
         stamp = "\(rig.name) @\(Int(rate)) reset"
         mailbox.publish(rig.index.defaults)
+        renderSettings = rig.index.defaults
         handDesign(rig.index.defaults, rate)
         renderBlocks(7)
         verifyTargets(rig.index.defaults)
@@ -284,7 +292,49 @@ for (ordinal, rig) in rigs.enumerated() where ordinal % shardCount == shard && (
             }
         }
     }
-    if peak > 32 { print("REVIEW \(rig.name): peak above +30 dBFS at \(peakStamp); extreme controls may intentionally amplify, inspect separately") }
+    if peak > 32 {
+        print("REVIEW \(rig.name): peak above +30 dBFS at \(peakStamp); extreme controls may intentionally amplify, inspect separately")
+        // Reproduce the exact captured settings on a fresh processor for a longer run; this
+        // distinguishes persistent high gain from a transient during the parameter sweep.
+        // Compare with user-accessible gain stages neutralized, not a hidden output clamp.
+        var neutral = peakSettings
+        var changed = [String]()
+        var details = [String]()
+        for (j, spec) in specs.enumerated() {
+            let id = spec.id.rawValue
+            let isGainControl: Bool
+            switch rig.name {
+            case "TRUEPHASE EQ":
+                isGainControl = id == "truephase.output" || (id.hasPrefix("truephase.gain") && id != "truephase.gain1" && id != "truephase.gain8")
+            case "PLATINUM SYNTH":
+                isGainControl = id.hasPrefix("pt.fx.") && id.hasSuffix(".on") || id == "pt.master"
+            case "DETONATOR":
+                isGainControl = ["det.drivemax", "det.output", "det.resonance"].contains(id)
+            case "SUPER SAMPLER":
+                isGainControl = ["ss.input", "ss.output", "ss.pre.res", "ss.post.res", "ss.drv.drive", "ss.match", "ss.drv.comp"].contains(id)
+            case "SHAPESHIFT", "SHAPESHIFT MIX":
+                isGainControl = ["shape.input", "shape.output", "shape.lead", "shape.double"].contains(id) || (id.hasPrefix("shape.h") && id.hasSuffix(".level"))
+            default:
+                isGainControl = false
+            }
+            if isGainControl {
+                details.append("\(id)=\(peakSettings[j])")
+                let target: Double = id.hasPrefix("pt.fx.") && id.hasSuffix(".on") ? 0 : (id.hasSuffix(".comp") || id.hasSuffix(".match") ? 0 : spec.clamped(0))
+                if target != neutral[j] {
+                    neutral[j] = target
+                    changed.append(id)
+                }
+            }
+            if rig.name == "PLATINUM SYNTH" && id.hasPrefix("pt.fx.") && id.hasSuffix(".type") {
+                details.append("\(id)=\(peakSettings[j])")
+            }
+        }
+        let captured = steadyRender(rig, rate: peakRate, sizes: [256], settings: peakSettings, seconds: 1)
+        let reduced = steadyRender(rig, rate: peakRate, sizes: [256], settings: neutral, seconds: 1)
+        let a = captured.map { abs($0) }.max() ?? 0, b = reduced.map { abs($0) }.max() ?? 0
+        check(captured.allSatisfy(\.isFinite) && reduced.allSatisfy(\.isFinite), "\(rig.name): sustained extreme setting nonfinite")
+        print("PEAK CONTEXT \(rig.name) fresh \(a), neutral \(b), adjusted \(changed.joined(separator: ",")), values \(details.joined(separator: ","))")
+    }
 }
 check(registered > 0, "no matching interaction rigs")
 print("R PLUGIN INTERACTION: \(registered) rigs, \(parameterCount) parameter entries (incl prepared variants), \(rowsTested) covering rows, \(framesTested) stereo frames, \(checks) checks, \(failures) failed")
