@@ -89,7 +89,7 @@ for part in $parts; do
         split(a[i], x, "@"); split(b[i], y, "@")
         what = what sprintf(" %s (peak %s -> %s dBFS)", name, x[2], y[2])
       }
-      printf "FAIL R SOUND LOCK %s: %s (%s) sounds different:%s\n", part, $2, $3, what; bad++ }
+      printf "FAIL R SOUND LOCK %s: %s (%s) sounds different:%s\n", part, $2, $3, what; print "CANDIDATE " $0; bad++ }
     END { for (i = 1; i <= n; i++) if (!(order[i] in seen)) { split(order[i], k, "\t"); printf "FAIL R SOUND LOCK %s: %s (%s) is locked but no longer rendered\n", part, k[1], k[2]; bad++ }
           printf "R SOUND LOCK %s: %d of %d settings bit-identical to the reference%s\n", part, same, n, bad ? "" : ": pass"
           exit bad ? 1 : 0 }' "$ref" "$W/$part.now"; then :; else status=1; fi
