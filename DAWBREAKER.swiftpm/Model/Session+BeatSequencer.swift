@@ -59,7 +59,9 @@ struct SequencerRecordOffer {
     let range: BeatGrid.RecordSpan
     let nextFree: BeatGrid.RecordSpan?
     let clips: [UUID: Region]
+    let automation: [UUID: [SequencerParameterCapture]]
     let overlapCount: Int
+    let automationOverlapCount: Int
 
     var message: String {
         let noun = overlapCount == 1 ? "clip" : "clips"
@@ -70,12 +72,44 @@ struct SequencerRecordOffer {
             let nextBar = Int((nextFree.start / meter + 1e-9).rounded(.down)) + 1
             move = "Next Free Range records at bar \(nextBar), keeping existing clips. "
         } else { move = "No later range is free. " }
-        return "The range at bar \(bar) overlaps \(overlapCount) MIDI \(noun). " + move
+        let automation = automationOverlapCount > 0 ? " and \(automationOverlapCount) automation lane(s)" : ""
+        return "The range at bar \(bar) overlaps \(overlapCount) MIDI \(noun)" + automation + ". " + move
             + "Replace Range replaces only that time, keeping content on either side. Both choices can be undone."
     }
 }
 
+struct SequencerParameterCapture {
+    let lane: AutomationLane
+    let base: Double
+    let points: [AutomationPoint]
+}
+
 enum SequencerRecordChoice: Equatable { case replaceRange, nextFreeRange }
+
+extension Track {
+    /// The persisted value that an automation-free segment of the song already plays.
+    /// A removed or unsupported target has no baseline; never replace its state with a guess.
+    func sequencerRecordBase(_ target: AutomationTarget) -> Double? {
+        switch target {
+        case .volume: return faderDecibels
+        case .pan: return pan
+        case .send(let index): return index >= 0 && sendLevels.indices.contains(index) ? sendLevels[index] : nil
+        case .dryWet(let instance): return rack.slot(withInstance: instance)?.slot.dryWet
+        case .parameter(let instance, let id):
+            if let f = rack.slot(withInstance: instance), let spec = f.slot.automationSpec(id) {
+                return f.slot.parameters[id] ?? spec.defaultValue
+            }
+            if let f = midiRack.slot(withInstance: instance), let spec = f.slot.midiDescriptor?.spec(id) {
+                return f.slot.parameters[id] ?? spec.defaultValue
+            }
+            if let i = instrument, i.instanceID == instance, let spec = i.automationSpec(id) {
+                return i.parameters[id] ?? spec.defaultValue
+            }
+            return nil
+        default: return nil
+        }
+    }
+}
 
 extension Project {
     /// The step sequencer a track belongs to: its own id for a main, the main's for a lane.
@@ -1021,16 +1055,55 @@ extension Session {
             clips[row.id] = clip
             occupied += row.regions.filter { $0.kind == .midi }.map { ($0.startBeats, $0.endBeats) }
         }
-        guard !clips.isEmpty else {
+        var automation: [UUID: [SequencerParameterCapture]] = [:]
+        var automationOccupied: [(start: Double, end: Double)] = []
+        for targetID in Set((s.autoRows ?? []).filter { $0.on && !$0.target.isController && !$0.values.isEmpty }.map(\.trackID)) {
+            guard let t = project.track(targetID), project.sequencerMainID(for: targetID) == mainID else {
+                flash("SEQUENCER AUTOMATION TARGET UNAVAILABLE"); return
+            }
+            if targetID != mainID && !BeatGrid.lanePlaysSteps(project.playingLane(t), regions: t.regions,
+                                                            mode: project.laneMode(mainID)) { continue }
+            guard t.frozenClipID == nil, t.automationMode != .off, !t.automationMode.records else {
+                flash("ENABLE READ AUTOMATION AND UNFREEZE TARGET BEFORE RECORDING"); return
+            }
+            let rows = (s.autoRows ?? []).filter { $0.on && $0.trackID == targetID && !$0.target.isController && !$0.values.isEmpty }
+            for row in rows {
+                guard case .parameter(let key, _, _, _) = row.target, let target = AutomationTarget(stepKey: key),
+                      t.sequencerRecordBase(target) != nil else {
+                    flash("SEQUENCER AUTOMATION TARGET UNAVAILABLE"); return
+                }
+            }
+            for rendered in project.renderedSequencerParameters(settings: s, rows: rows,
+                    start: liveSpan.start, end: max(liveSpan.end, range.end)) {
+                guard let base = t.sequencerRecordBase(rendered.target), base.isFinite else {
+                    flash("SEQUENCER AUTOMATION VALUE UNAVAILABLE"); return
+                }
+                let previous = t.lane(for: rendered.target) ?? AutomationLane(target: rendered.target)
+                guard previous.enabled, previous.points.allSatisfy({ $0.beat.isFinite && $0.value.isFinite }) else {
+                    flash("ENABLE VALID TARGET AUTOMATION BEFORE RECORDING"); return
+                }
+                let baked = SequencerAutomationSplice.sample(rendered, from: range.start, to: range.end, base: base)
+                if !baked.isEmpty {
+                    automation[targetID, default: []].append(SequencerParameterCapture(lane: previous, base: base, points: baked))
+                    if let first = previous.sorted.first, let last = previous.sorted.last {
+                        automationOccupied.append((first.beat, max(first.beat + SequencerAutomationSplice.edge, last.beat + SequencerAutomationSplice.edge)))
+                    }
+                }
+            }
+        }
+        guard !clips.isEmpty || !automation.isEmpty else {
             flash("LIGHT SOME STEPS OR TURN ON A LANE PATTERN TO RECORD"); return
         }
         let overlaps = occupied.filter { range.overlaps(start: $0.start, end: $0.end) }.count
+        let automationOverlaps = automationOccupied.filter { range.overlaps(start: $0.start, end: $0.end) }.count
+        let collision = overlaps > 0 || automationOverlaps > 0
         let offer = SequencerRecordOffer(before: project, mainID: mainID, range: range,
-                                         nextFree: overlaps == 0 ? range :
+                                         nextFree: !collision ? range :
                                             BeatGrid.nextRecordSpan(range, beatsPerBar: beatsPerBar,
-                                                                    limit: limit, taken: occupied),
-                                         clips: clips, overlapCount: overlaps)
-        if overlaps == 0 { finishSequencerRecording(offer, choice: .nextFreeRange) }
+                                                                    limit: limit, taken: occupied + automationOccupied),
+                                         clips: clips, automation: automation, overlapCount: overlaps,
+                                         automationOverlapCount: automationOverlaps)
+        if !collision { finishSequencerRecording(offer, choice: .nextFreeRange) }
         else { sequencerRecordOffer = offer }
     }
 
@@ -1051,6 +1124,21 @@ extension Session {
             destination = next
         }
         let clips = offer.clips
+        // Resolve every replacement before editing. A refused expansion must
+        // never discard an existing region or leave overlapping double playback.
+        var replacements: [UUID: [Region]] = [:]
+        if choice == .replaceRange {
+            for id in clips.keys {
+                for old in project.track(id)?.regions ?? [] where old.kind == .midi
+                    && destination.overlaps(start: old.startBeats, end: old.endBeats) {
+                    let kept = old.outsideSequencerRecordSpan(from: destination.start, to: destination.end)
+                    guard kept.allSatisfy({ !destination.overlaps(start: $0.startBeats, end: $0.endBeats) }) else {
+                        flash("EXISTING CLIP TOO COMPLEX TO SLICE SAFELY"); return
+                    }
+                    replacements[old.id] = kept
+                }
+            }
+        }
         edit("Record sequencer patterns") { p in
             for (id, captured) in clips {
                 p.update(id) { t in
@@ -1062,7 +1150,7 @@ extension Session {
                         t.regions = t.regions.flatMap { old in
                             guard old.kind == .midi,
                                   destination.overlaps(start: old.startBeats, end: old.endBeats) else { return [old] }
-                            let kept = old.outsideSequencerRecordSpan(from: destination.start, to: destination.end)
+                            let kept = replacements[old.id] ?? [old]
                             replacedIDs[old.id] = kept.map(\.id)
                             return kept
                         }
@@ -1073,6 +1161,17 @@ extension Session {
                     t.regions.append(clip)
                     lane.overrides = false
                     t.seqLane = lane
+                }
+            }
+            for (id, captures) in offer.automation {
+                p.update(id) { t in
+                    for captured in captures {
+                        let baked = SequencerAutomationSplice.replacing(captured.lane, with: captured.points,
+                            sourceStart: offer.range.start, at: destination.start, end: destination.end, base: captured.base)
+                        if let index = t.automation.firstIndex(where: { $0.target == baked.target }) {
+                            t.automation[index] = baked
+                        } else { t.automation.append(baked) }
+                    }
                 }
             }
             // Include Song End growth in this exact same undo/redo edit.
@@ -1086,13 +1185,9 @@ extension Session {
             selectedRegionIDs = selectedRegionIDs.intersection(remaining)
         }
         let bar = Int((destination.start / Double(project.timeSignature.beatsPerBar) + 1e-9).rounded(.down)) + 1
-        // Parameter rows affect the live track, not MIDI clip data. Keep those rows intact and
-        // explicitly tell the user when their automation remains in the sequencer.
-        let hasParameterRows = (project.track(offer.mainID)?.sequencer?.autoRows ?? [])
-            .contains { $0.on && !$0.target.isController }
         let replay = project.playbackMode == .pattern ? " · SONG MODE TO HEAR CLIPS" :
             (project.patternFocusID == offer.mainID ? " · SEQUENCER OFF TO HEAR CLIPS" : "")
-        flash("SEQUENCER RECORDED AT BAR \(bar)" + replay + (hasParameterRows ? " · PLUG-IN AUTOMATION STAYS IN SEQUENCER" : ""))
+        flash("SEQUENCER RECORDED AT BAR \(bar)" + replay + (!offer.automation.isEmpty ? " · AUTOMATION RECORDED" : ""))
     }
 
     func placeSequencerClips(mainID: UUID, rowID: UUID? = nil, focus: UUID? = nil) {

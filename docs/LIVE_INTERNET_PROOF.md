@@ -91,3 +91,16 @@ and physical cross-Wi-Fi validation remain separate milestones.
 - No paid account, Worker deployment, relay URL, credential, or actual subscription
   product has been created as part of this source change. Start with a private pilot
   measured against the proposed $100 budget before increasing the 16-room cap.
+
+## Multi-track MIDI copy milestone
+
+Internet also exposes **Host multi-track MIDI copy** for the bounded 2–8 ordinary
+MIDI track, 4/4 proof described in [LIVE_LAN_PROOF.md](LIVE_LAN_PROOF.md). It
+shares track/clip identities, supported direct stereo mixer controls and
+transport, and uses the same fixed INIT synth, not arbitrary source instrument
+or plug-in state. Audio assets, full project state and automation remain local.
+The new explicit multi-snapshot wire case passes through the existing authenticated
+encrypted link and existing revision/watermark/clock readiness gates. Same-build
+peers are required; older peers cannot silently discard the additional tracks.
+This does not change relay deployment, admission, subscriber entitlement or
+billing prerequisites. Physical cross-network playback remains unverified.

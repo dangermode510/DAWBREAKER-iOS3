@@ -59,6 +59,10 @@ struct LiveLANWindow: View {
                                         controller.hostInternet(access: hostAccess, copySelectedMIDI: true); hostAccess = ""
                                     }
                                     copyScope
+                                    button("Host multi-track MIDI copy", enabled: hostAccess.utf8.count == 43) {
+                                        controller.hostInternet(access: hostAccess, copyMIDIProject: true); hostAccess = ""
+                                    }
+                                    multiCopyScope
                                     Divider()
                                     SecureField("Private invitation", text: $invite)
                                         .textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -78,6 +82,8 @@ struct LiveLANWindow: View {
                                 button("Host new proof", emphasized: true) { controller.host() }
                                 button("Host selected MIDI copy") { controller.host(copySelectedMIDI: true) }
                                 copyScope
+                                button("Host multi-track MIDI copy") { controller.host(copyMIDIProject: true) }
+                                multiCopyScope
                                 button("Find nearby room") { controller.browse() }
                             }
                         } else if controller.internet {
@@ -173,7 +179,9 @@ struct LiveLANWindow: View {
                             }
                         }
                         if controller.hasProof {
-                            Text("Shared in this proof: Play, Stop and Seek; ordinary MIDI clips on LIVE MIDI; TRIM Output. Undo is local. Other edits end the proof and keep your local tape.")
+                            Text(controller.sharedTrackCount > 1
+                                ? "Shared: Play, Stop, Seek; ordinary MIDI clips on \(controller.sharedTrackCount) tracks; fader, pan, trim, mute and solo sync when an edit finishes; first-track TRIM Output. Undo is local. Other edits end the proof and keep your local tape."
+                                : "Shared: Play, Stop, Seek; ordinary MIDI clips; TRIM Output. Undo is local. Other edits end the proof and keep your local tape.")
                                 .font(.system(size: 13)).foregroundStyle(Hardware.textSecondary)
                                 .fixedSize(horizontal: false, vertical: true)
                             button("Add a test note clip", enabled: controller.ready) { controller.addTestClip() }
@@ -207,6 +215,12 @@ struct LiveLANWindow: View {
 
     private var copyScope: some View {
         Text("Copies ordinary editable MIDI clips and tempo from the selected 4/4 track into a separate shared tape. Both devices use the same stock synth. No original instrument, effects, audio, automation or routing is copied; the source project stays intact.")
+            .font(.system(size: 13)).foregroundStyle(Hardware.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var multiCopyScope: some View {
+        Text("Copies 2–8 ordinary MIDI tracks in project order, their clip edits, tempo and editable fader, pan, trim, mute and solo settings. Mixer gestures sync at release. Direct Stereo Out only; no sends or stacks. All instruments become the same stock synth; original effects and automation are not shared.")
             .font(.system(size: 13)).foregroundStyle(Hardware.textSecondary)
             .fixedSize(horizontal: false, vertical: true)
     }

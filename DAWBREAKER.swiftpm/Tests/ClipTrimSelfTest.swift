@@ -19,6 +19,7 @@ enum ClipTrimSelfTest {
         grabZone(check)
         placement(check)
         noteRepeats(check)
+        sequencerWindows(check)
     }
 
     private static func placement(_ check: (Bool, String) -> Void) {
@@ -61,6 +62,35 @@ enum ClipTrimSelfTest {
         check(MidiNote.performed([plain]) == [plain], "R NOTE REPEATS: ordinary notes retain their identities")
         hat.lengthBeats = 1e30
         check(MidiNote.performed([hat]).count == 128, "R NOTE REPEATS: bounded expansion")
+    }
+
+    private static func sequencerWindows(_ check: (Bool, String) -> Void) {
+        var song = Region(kind: .midi, name: "Conditional", startBeats: 0, lengthBeats: 16,
+                          looped: true, loopLengthBeats: 4)
+        var conditional = MidiNote(pitch: 60, startBeats: 1, lengthBeats: 1.5)
+        conditional.repeatEvery = 3; conditional.repeatPass = 2
+        song.notes = [conditional, MidiNote(pitch: 61, startBeats: 3, lengthBeats: 2)]
+        song.controls = [MidiControl(beat: 0.5, controller: 64, value: 127)]
+        guard let captured = song.sequencerSlice(from: 5.5, to: 14) else {
+            check(false, "R SEQ WINDOW: complex slice exists"); return
+        }
+        let expected = MidiPlan.build(regions: [song]).events.filter { $0.beat >= 5.5 && $0.beat < 14 && $0.velocity > 0 }
+        let got = MidiPlan.build(regions: [captured]).events.filter { $0.beat > 5.5 && $0.velocity > 0 }
+        check(got.count == expected.count && zip(got, expected).allSatisfy { a,b in
+            a.beat == b.beat && a.pitch == b.pitch && a.velocity == b.velocity
+                && (0..<6).allSatisfy { a.plays(on: UInt32($0)) == b.plays(on: UInt32($0)) }
+        }, "R SEQ WINDOW: original repeat conditions and note positions survive slicing")
+        let plan = MidiPlan.build(regions: [captured])
+        check(plan.events.contains { $0.beat == 5.5 && $0.pitch == 60 && $0.velocity > 0 && $0.plays(on: 0) },
+              "R SEQ WINDOW: held note retriggers at captured boundary with original condition")
+        check(captured.controls.contains { $0.beat == 0 && $0.controller == 64 && $0.value == 127 }
+              && captured.controls.contains { $0.beat == 2.5 && $0.controller == 64 && $0.value == 0 },
+              "R SEQ WINDOW: sustain state chases and resets at repeat boundary")
+        check(captured.notes.allSatisfy { $0.endBeats <= captured.lengthBeats + 1e-9 }
+              && Set(captured.notes.map(\.id)).count == captured.notes.count,
+              "R SEQ WINDOW: every new editable piece remains bounded with unique note IDs")
+        check((try? JSONEncoder().encode(captured)).flatMap { try? JSONDecoder().decode(Region.self, from: $0) } == captured,
+              "R SEQ WINDOW: exact slice and condition recall")
     }
 
     private static func near(_ a: Double, _ b: Double) -> Bool { abs(a - b) < 1e-9 }

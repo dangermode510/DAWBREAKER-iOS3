@@ -20,11 +20,12 @@ extension LiveLANNote {
     }
 }
 extension LiveLANClip {
-    init?(_ r: Region) {
+    init?(_ r: Region) { self.init(r, trackID: nil) }
+    init?(_ r: Region, trackID: UUID?) {
         guard r.kind == .midi else { return nil }
         self.init(id: r.id, name: r.name, start: r.startBeats, length: r.lengthBeats,
                   offset: r.offsetBeats, looped: r.looped, loopLength: r.loopLengthBeats,
-                  muted: r.muted, notes: r.notes.map(LiveLANNote.init))
+                  muted: r.muted, notes: r.notes.map(LiveLANNote.init), trackID: trackID)
         guard valid, model == r else { return nil }
     }
     var model: Region {
@@ -48,6 +49,33 @@ extension LiveLANClip {
             a.startBeats == b.startBeats ? a.id.uuidString < b.id.uuidString : a.startBeats < b.startBeats
         }
     }
+
+    // Every lane removes a changed ID unless it is the accepted destination. This also
+    // patches old undo snapshots where a peer-moved ID was once on a different track.
+    static func overlay(_ changes: [LiveLANClipChange], in project: inout Project, manifest: LiveLANManifest) {
+        for id in manifest.trackIDs {
+            let lane = changes.map { change in
+                LiveLANClipChange(id: change.id, before: change.before,
+                    after: change.after.flatMap { manifest.trackID(for: $0) == id ? $0 : nil })
+            }
+            project.update(id) { LiveLANClip.overlay(lane, on: &$0.regions) }
+        }
+    }
+}
+
+extension LiveLANMix {
+    init(_ track: Track) {
+        self.init(inputTrim: track.inputTrimDecibels, fader: track.faderDecibels, pan: track.pan,
+            muted: track.mute, solo: track.solo, stereoPan: track.panMode == .stereoPan,
+            stereoWidth: track.stereoWidth)
+    }
+
+    func apply(to track: inout Track) {
+        track.inputTrimDecibels = inputTrim; track.faderDecibels = fader
+        track.pan = pan; track.mute = muted; track.solo = solo
+        track.panMode = stereoPan ? .stereoPan : .balance
+        track.stereoWidth = stereoWidth
+    }
 }
 
 extension Session {
@@ -59,13 +87,11 @@ extension Session {
     /// A fresh tape on each device, never a remote overwrite of an existing song. IDs of the
     /// collaboration targets are shared; the project file's own id and name remain local.
     func makeLiveLANProof(_ manifest: LiveLANManifest, _ state: LiveLANState) -> Project? {
-        guard manifest.valid, state.valid,
+        guard manifest.valid, manifest.supports(state),
               !waitsForExport("LIVE"), !takeInProgress else { return nil }
         let name = ProjectRename.firstFree("DAWBREAKER LIVE", takenStems: store.projectStems())
         var p = Project.new(name: name)
         p.tempo = manifest.tempo
-        var track = Track(name: "LIVE MIDI", kind: .midi)
-        track.id = manifest.track
         // A nil MS26 state inherits the device's last-used mono/poly preference. Use the same
         // original INIT patch and fixed voice mode on both peers, without mutating preferences.
         let values = AudioEngineHost.initValues()
@@ -75,15 +101,22 @@ extension Session {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         guard let data = try? encoder.encode(stockState) else { return nil }
-        track.instrument = InstrumentSlot(instanceID: manifest.instrument, source: Session.defaultInstrument,
-                                          auState: data)
-        guard (try? track.rack.load(typeID: TrimProcessor.descriptor.typeID, into: 0)) != nil else { return nil }
-        track.rack.slots[0]?.instanceID = manifest.trim
-        track.rack.slots[0]?.bypassed = false
-        track.rack.slots[0]?.parameters[TrimProcessor.P.output] = state.gain
-        track.rack.chainBypassed = false
-        track.regions = state.clips.map(\.model)
-        p.tracks = [track]
+        let descriptions = manifest.tracks ?? [LiveLANTrack(id: manifest.track, instrument: manifest.instrument,
+            trim: manifest.trim, name: "LIVE MIDI", inputTrim: 0, fader: 0, pan: 0,
+            muted: false, solo: false, stereoPan: false, stereoWidth: 1)]
+        for d in descriptions {
+            var track = Track(name: d.name, kind: .midi)
+            track.id = d.id
+            (state.mixes?[d.id] ?? d.initialMix).apply(to: &track)
+            track.instrument = InstrumentSlot(instanceID: d.instrument, source: Session.defaultInstrument, auState: data)
+            guard (try? track.rack.load(typeID: TrimProcessor.descriptor.typeID, into: 0)) != nil else { return nil }
+            track.rack.slots[0]?.instanceID = d.trim
+            track.rack.slots[0]?.bypassed = false
+            track.rack.slots[0]?.parameters[TrimProcessor.P.output] = d.id == manifest.track ? state.gain : -12
+            track.rack.chainBypassed = false
+            track.regions = state.clips.filter { manifest.trackID(for: $0) == d.id }.map(\.model)
+            p.tracks.append(track)
+        }
         return p
     }
 }
@@ -133,6 +166,7 @@ final class LiveLANController: ObservableObject {
     private var sequence: UInt64 = 0
     private var pending: [UInt64: LiveLANOperation] = [:]
     private var clips: [LiveLANClip] = []
+    private var mixes: [UUID: LiveLANMix] = [:]
     private var gain = -12.0
     private var queuedGain: Double?
     private var gainWork: DispatchWorkItem?
@@ -151,6 +185,10 @@ final class LiveLANController: ObservableObject {
     private var now: Double { ProcessInfo.processInfo.systemUptime }
     var hasProof: Bool { proofProjectID != nil && session?.project.id == proofProjectID }
     var bothReady: Bool { connected && (role == .host ? peerReady : ready) }
+    var sharedTrackCount: Int { manifest?.trackIDs.count ?? 1 }
+    private var sharedSummary: String {
+        sharedTrackCount > 1 ? "\(sharedTrackCount) MIDI tracks, mixer and transport" : "shared MIDI, TRIM Output and transport"
+    }
     var playingIntent: Bool? {
         guard hasProof, !applying, role == .host || ready else { return nil }
         let waiting = transportWork != nil || pending.values.contains { if case .transport = $0 { return true }; return false }
@@ -204,8 +242,50 @@ final class LiveLANController: ObservableObject {
         }
     }
 
-    private func hostSeed(copySelectedMIDI: Bool) -> LiveLANAuthority? {
+    private func hostSeed(copySelectedMIDI: Bool, copyMIDIProject: Bool) -> LiveLANAuthority? {
         var manifest = LiveLANManifest()
+        if copyMIDIProject {
+            guard let session else { return nil }
+            let p = session.project
+            guard p.timeSignature == TimeSignature() else {
+                status = "LIVE MIDI copies currently support 4/4 projects only."; return nil
+            }
+            guard (2...LiveLANRules.maxTracks).contains(p.tracks.count) else {
+                status = "Choose a project with 2–8 ordinary MIDI tracks."; return nil
+            }
+            // Do not silently drop routed audio, sequencer lanes or a frozen instrument.
+            guard p.tracks.allSatisfy({ t in
+                t.kind == .midi && t.stackKind == nil && t.stackParentID == nil
+                    && t.sequencer == nil && t.seqLane == nil && t.frozenClipID == nil
+                    && t.internalMidiIn == nil && !t.trackOff && !t.soloSafe
+                    && (t.output == .automatic || t.output == .stereo)
+                    && t.sendLevels.allSatisfy { $0 == 0 }
+            }) else {
+                status = "This proof requires ordinary MIDI tracks routed directly to Stereo Out, with no sends, stacks, frozen or sequencer lanes. Original tape unchanged."
+                return nil
+            }
+            let tracks = p.tracks.map { t in
+                LiveLANTrack(id: t.id, instrument: UUID(), trim: UUID(), name: t.name,
+                    inputTrim: t.inputTrimDecibels, fader: t.faderDecibels, pan: t.pan,
+                    muted: t.mute, solo: t.solo, stereoPan: t.panMode == .stereoPan, stereoWidth: t.stereoWidth)
+            }
+            var clips = [LiveLANClip]()
+            for t in p.tracks {
+                let lane = t.regions.compactMap { LiveLANClip($0, trackID: t.id) }
+                guard lane.count == t.regions.count else {
+                    status = "This project contains unsupported region data. Original tape unchanged."; return nil
+                }
+                clips.append(contentsOf: lane)
+            }
+            guard let first = tracks.first else { return nil }
+            manifest.track = first.id; manifest.instrument = first.instrument; manifest.trim = first.trim
+            manifest.tracks = tracks; manifest.seedTempo = p.tempo
+            guard let authority = LiveLANAuthority(manifest: manifest, seed: clips) else {
+                status = "This MIDI project has no clips or exceeds LIVE's shared note, clip or data limits. Original tape unchanged."
+                return nil
+            }
+            return authority
+        }
         if !copySelectedMIDI { return LiveLANAuthority(manifest: manifest) }
         guard let session, let id = session.selectedChannelID,
               let track = session.project.tracks.first(where: { $0.id == id }),
@@ -226,12 +306,12 @@ final class LiveLANController: ObservableObject {
         return authority
     }
 
-    func hostInternet(access: String, copySelectedMIDI: Bool = false) {
+    func hostInternet(access: String, copySelectedMIDI: Bool = false, copyMIDIProject: Bool = false) {
         guard role == nil, let endpoint = LiveInternetLink.configuredEndpoint,
               let session, !session.takeInProgress, !session.waitsForExport("LIVE") else {
             status = "Internet relay is unavailable or recording/rendering is active."; return
         }
-        guard let authority = hostSeed(copySelectedMIDI: copySelectedMIDI) else { return }
+        guard let authority = hostSeed(copySelectedMIDI: copySelectedMIDI, copyMIDIProject: copyMIDIProject) else { return }
         let manifest = authority.manifest
         guard let (next, invite) = LiveInternetLink.makeHost(endpoint: endpoint, room: manifest.room, access: access) else {
             status = "Enter the operator's private host access credential."; return
@@ -271,11 +351,11 @@ final class LiveLANController: ObservableObject {
         next.connect()
     }
 
-    func host(copySelectedMIDI: Bool = false) {
+    func host(copySelectedMIDI: Bool = false, copyMIDIProject: Bool = false) {
         guard role == nil, let session, !session.takeInProgress, !session.waitsForExport("LIVE") else {
             status = "Stop recording or rendering before starting LIVE."; return
         }
-        guard let authority = hostSeed(copySelectedMIDI: copySelectedMIDI) else { return }
+        guard let authority = hostSeed(copySelectedMIDI: copySelectedMIDI, copyMIDIProject: copyMIDIProject) else { return }
         let manifest = authority.manifest
         guard startProof(manifest, authority.state) else { return }
         self.authority = authority
@@ -324,8 +404,9 @@ final class LiveLANController: ObservableObject {
         }
         proofProjectID = project.id
         session.startSong(project)
-        session.loadDeferredPlugins(manifest.track)
+        for id in manifest.trackIDs { session.loadDeferredPlugins(id) }
         clips = state.clips
+        mixes = state.mixes ?? [:]
         gain = state.gain
         session.save()
         guard session.lastSaveError == nil else {
@@ -360,7 +441,7 @@ final class LiveLANController: ObservableObject {
         scopeWork?.cancel(); scopeWork = nil
         expectedRoom = nil; roomID = nil; code = ""; rooms = []
         connected = false; ready = false; peerReady = false; connecting = false
-        state = LiveLANState(); clips = []; gain = -12; pending.removeAll()
+        state = LiveLANState(); clips = []; mixes = [:]; gain = -12; pending.removeAll()
         sequence = 0; lastGainSent = -Double.infinity
         transportIntent = nil; pendingTransport = nil; clock = LiveLANClock()
         pingSent = nil; pingRemaining = 0
@@ -397,10 +478,16 @@ final class LiveLANController: ObservableObject {
     /// instrument state, console/master/bus, test signal, automation, timing, tuning, routing
     /// and future stored project properties, must match the baseline.
     private func fingerprint(_ project: Project, manifest: LiveLANManifest) -> Project? {
-        guard project.id == proofProjectID, project.tracks.count == 1,
+        guard project.id == proofProjectID, project.tracks.map(\.id) == manifest.trackIDs,
               let t = project.track(manifest.track), t.kind == .midi,
               t.instrument?.instanceID == manifest.instrument,
               let slotIndex = t.rack.slot(withInstance: manifest.trim)?.index else { return nil }
+        if let descriptions = manifest.tracks {
+            guard descriptions.allSatisfy({ d in
+                project.track(d.id)?.instrument?.instanceID == d.instrument
+                    && project.track(d.id)?.rack.slot(withInstance: d.trim) != nil
+            }) else { return nil }
+        }
         var p = project
         p.name = ""
         p.view = nil
@@ -420,21 +507,30 @@ final class LiveLANController: ObservableObject {
                 channel.stackCollapsed = false
             }
         }
-        p.update(manifest.track) {
-            $0.regions = []
-            $0.rack.slots[slotIndex]?.parameters[TrimProcessor.P.output] = -12
+        for id in manifest.trackIDs { p.update(id) { $0.regions = [] } }
+        if let descriptions = manifest.tracks {
+            for d in descriptions { p.update(d.id) { d.initialMix.apply(to: &$0) } }
         }
+        p.update(manifest.track) { $0.rack.slots[slotIndex]?.parameters[TrimProcessor.P.output] = -12 }
         return p
     }
 
-    private func projection(_ p: Project, manifest: LiveLANManifest) -> (clips: [LiveLANClip], gain: Double)? {
+    private func projection(_ p: Project, manifest: LiveLANManifest) -> (clips: [LiveLANClip], gain: Double, mixes: [UUID: LiveLANMix])? {
         guard let baseline, fingerprint(p, manifest: manifest) == baseline,
               let track = p.track(manifest.track), let slot = track.rack.slot(withInstance: manifest.trim)?.slot,
               let value = slot.parameters[TrimProcessor.P.output], LiveLANRules.gain(value) else { return nil }
-        let clips = track.regions.compactMap(LiveLANClip.init)
-            .sorted { a, b in a.start == b.start ? a.id.uuidString < b.id.uuidString : a.start < b.start }
-        guard clips.count == track.regions.count, LiveLANRules.validClips(clips) else { return nil }
-        return (clips, value)
+        var clips = [LiveLANClip]()
+        for t in p.tracks {
+            let lane = t.regions.compactMap { LiveLANClip($0, trackID: manifest.tracks == nil ? nil : t.id) }
+            guard lane.count == t.regions.count else { return nil }
+            clips.append(contentsOf: lane)
+        }
+        clips.sort { a, b in a.start == b.start ? a.id.uuidString < b.id.uuidString : a.start < b.start }
+        guard manifest.supports(clips) else { return nil }
+        let mixes: [UUID: LiveLANMix] = manifest.tracks == nil ? [:]
+            : Dictionary(uniqueKeysWithValues: p.tracks.map { ($0.id, LiveLANMix($0)) })
+        guard mixes.values.allSatisfy(\.valid) else { return nil }
+        return (clips, value, mixes)
     }
 
     /// Some controls set Project fields directly (not via commit). Validate after the current
@@ -448,6 +544,11 @@ final class LiveLANController: ObservableObject {
             guard !self.applying, self.hasProof, let manifest = self.manifest, let session = self.session else { return }
             if self.fingerprint(session.project, manifest: manifest) != self.baseline {
                 self.leave(reason: "This setting is outside the LAN proof. Your tape is now local.")
+            } else if manifest.tracks != nil, session.gestureBefore == nil, session.liveEditBase == nil {
+                // Non-gesture controls also need to reach the peer. Do not serialize provisional
+                // clip drags or scan the whole arrangement on every fader frame.
+                let next = Dictionary(uniqueKeysWithValues: session.project.tracks.map { ($0.id, LiveLANMix($0)) })
+                self.submitMix(next)
             }
         }
         scopeWork = work
@@ -456,10 +557,13 @@ final class LiveLANController: ObservableObject {
 
     func nativeStockTouched() {
         guard !applying, hasProof, let manifest, let session, let baseline else { return }
-        let initial = baseline.track(manifest.track)?.instrument?.auState
-        let current = session.engine.stockInstance(for: manifest.instrument)?.stateData()
-        if current != initial {
-            leave(reason: "Instrument changes are not shared in this proof. Your tape is now local.")
+        for id in manifest.trackIDs {
+            guard let initialTrack = baseline.track(id), let instance = initialTrack.instrument?.instanceID else { continue }
+            let current = session.engine.stockInstance(for: instance)?.stateData()
+            if current != initialTrack.instrument?.auState {
+                leave(reason: "Instrument changes are not shared in this proof. Your tape is now local.")
+                return
+            }
         }
     }
 
@@ -478,7 +582,8 @@ final class LiveLANController: ObservableObject {
         }
         let changes = LiveLANRules.diff(clips, next.clips)
         let newGain = next.gain != gain
-        guard !changes.isEmpty || newGain else { return }
+        let newMix = next.mixes != mixes
+        guard !changes.isEmpty || newGain || newMix else { return }
         guard (role == .host || ready), !internet || !connected || bothReady else {
             leave(reason: "Kept your disconnected or unsynchronized edit locally. Join again for a fresh host copy.")
             return
@@ -486,6 +591,18 @@ final class LiveLANController: ObservableObject {
         clips = next.clips
         if !changes.isEmpty { submit(.clips(changes)) }
         if newGain, hasProof { gain = next.gain; queueGain(next.gain, immediately: true) }
+        if newMix, hasProof { submitMix(next.mixes) }
+    }
+
+    private func submitMix(_ next: [UUID: LiveLANMix]) {
+        guard next != mixes else { return }
+        guard Set(next.keys) == Set(mixes.keys), next.values.allSatisfy(\.valid),
+              (role == .host || ready), !internet || !connected || bothReady else {
+            leave(reason: "Kept unsupported or unsynchronized mixer edits locally."); return
+        }
+        let changes = LiveLANRules.diffMix(mixes, next)
+        mixes = next
+        if !changes.isEmpty { submit(.mix(changes)) }
     }
 
     func parameterChanged(instance: UUID, id: ParameterID, value: Double) {
@@ -593,11 +710,15 @@ final class LiveLANController: ObservableObject {
         let packet: LiveLANWire
         if internet {
             let id = UUID(); syncID = id; syncRevision = state.revision; syncWatermark = watermark
-            packet = manifest.seedTempo == nil
+            packet = manifest.tracks != nil
+                ? .internetMultiSnapshot(manifest: manifest, state: state, guestWatermark: watermark, syncID: id, reason: reason)
+                : manifest.seedTempo == nil
                 ? .internetSnapshot(manifest: manifest, state: state, guestWatermark: watermark, syncID: id, reason: reason)
                 : .internetSeededSnapshot(manifest: manifest, state: state, guestWatermark: watermark, syncID: id, reason: reason)
         } else {
-            packet = manifest.seedTempo == nil
+            packet = manifest.tracks != nil
+                ? .multiSnapshot(manifest: manifest, state: state, guestWatermark: watermark, reason: reason)
+                : manifest.seedTempo == nil
                 ? .snapshot(manifest: manifest, state: state, guestWatermark: watermark, reason: reason)
                 : .seededSnapshot(manifest: manifest, state: state, guestWatermark: watermark, reason: reason)
         }
@@ -650,6 +771,7 @@ final class LiveLANController: ObservableObject {
             return
         }
         let hadUnsent = queuedGain != nil || !pending.isEmpty || clips != state.clips || gain != state.gain
+            || mixes != (state.mixes ?? [:])
         gainWork?.cancel(); gainWork = nil; queuedGain = nil
         transportWork?.cancel(); transportWork = nil; transportGeneration = UUID()
         // Do not let a queued PLAY start after the connection has gone.
@@ -697,7 +819,7 @@ final class LiveLANController: ObservableObject {
         case .ready(let room):
             guard !internet, role == .host, room == manifest?.room else { return }
             peerReady = true
-            status = "Connected · 2 iPads · shared MIDI, TRIM Output and transport."
+            status = "Connected · 2 iPads · \(sharedSummary)."
         case .syncRefresh(let room):
             guard internet, role == .host, room == manifest?.room, peerReady, syncID == nil else { return }
             sendSnapshot(reason: nil)
@@ -716,7 +838,7 @@ final class LiveLANController: ObservableObject {
                 leave(reason: "Internet readiness acknowledgement failed."); return
             }
             peerReady = true
-            status = timingDegraded ? "Connected · timing degraded; shared Play paused." : "Connected · Internet · shared MIDI, TRIM and transport."
+            status = timingDegraded ? "Connected · timing degraded; shared Play paused." : "Connected · Internet · \(sharedSummary)."
         case .syncAck(let room, let revision, let watermark, let id):
             guard internet, role == .guest, room == manifest?.room, revision == state.revision,
                   watermark == acceptedGuestWatermark, syncID == id, syncRevision == revision, syncWatermark == watermark else { return }
@@ -726,28 +848,47 @@ final class LiveLANController: ObservableObject {
             if firstReady && !hasPendingTransport {
                 let transport = pendingTransport ?? state.transport; pendingTransport = nil; applyTransport(transport)
             }
-            status = timingDegraded ? "Connected · timing degraded; shared Play paused." : "Connected · Internet · shared MIDI, TRIM and transport."
+            status = timingDegraded ? "Connected · timing degraded; shared Play paused." : "Connected · Internet · \(sharedSummary)."
             scheduleRefresh()
         case .internetSnapshot(let manifest, let state, let watermark, let id, let reason):
-            guard manifest.seedTempo == nil else { return }
+            guard manifest.seedTempo == nil, manifest.tracks == nil else { return }
             receiveInternetSnapshot(manifest, state, watermark, id, reason)
         case .internetSeededSnapshot(let manifest, let state, let watermark, let id, let reason):
-            guard manifest.seedTempo != nil else { return }
+            guard manifest.seedTempo != nil, manifest.tracks == nil else { return }
             receiveInternetSnapshot(manifest, state, watermark, id, reason)
         case .snapshot(let manifest, let state, let watermark, let reason):
-            guard !internet, manifest.seedTempo == nil else { return }
+            guard !internet, manifest.seedTempo == nil, manifest.tracks == nil else { return }
             receiveSnapshot(manifest: manifest, state: state, watermark: watermark, reason: reason)
         case .seededSnapshot(let manifest, let state, let watermark, let reason):
-            guard !internet, manifest.seedTempo != nil else { return }
+            guard !internet, manifest.seedTempo != nil, manifest.tracks == nil else { return }
             receiveSnapshot(manifest: manifest, state: state, watermark: watermark, reason: reason)
+        case .multiSnapshot(let manifest, let state, let watermark, let reason):
+            guard !internet, manifest.tracks != nil else { return }
+            receiveSnapshot(manifest: manifest, state: state, watermark: watermark, reason: reason)
+        case .internetMultiSnapshot(let manifest, let state, let watermark, let id, let reason):
+            guard manifest.tracks != nil else { return }
+            receiveInternetSnapshot(manifest, state, watermark, id, reason)
         case .event(let event):
             guard role == .guest, let manifest, !internet || ready else { return }
-            switch state.receive(event, in: manifest.room) {
+            var next = state
+            let receipt = next.receive(event, in: manifest.room)
+            switch receipt {
             case .duplicate: return
             case .needsSnapshot:
                 ready = false
                 if link?.send(.resync(manifest.room)) != true { leave(reason: "LIVE resync failed. Local copy kept.") }
             case .applied:
+                let scoped: Bool
+                switch event.patch {
+                case .clips, .mix: scoped = manifest.supports(next)
+                case .gain, .transport: scoped = true
+                }
+                guard scoped else {
+                    ready = false
+                    if link?.send(.resync(manifest.room)) != true { leave(reason: "LIVE resync failed. Local copy kept.") }
+                    return
+                }
+                state = next
                 if event.author == .guest { pending[event.sequence] = nil; if internet { acceptedGuestWatermark = max(acceptedGuestWatermark,event.sequence) } }
                 apply(event, localAuthor: .guest)
             }
@@ -783,7 +924,7 @@ final class LiveLANController: ObservableObject {
 
     private func receiveInternetSnapshot(_ manifest: LiveLANManifest, _ state: LiveLANState,
                                          _ watermark: UInt64, _ id: UUID, _ reason: String?) {
-        guard internet, role == .guest, manifest.room == expectedRoom, manifest.valid, state.valid,
+        guard internet, role == .guest, manifest.room == expectedRoom, manifest.valid, manifest.supports(state),
               self.manifest == nil || self.manifest == manifest, watermark <= sequence,
               state.revision >= self.state.revision, watermark >= acceptedGuestWatermark else { return }
         syncID = id; syncRevision = state.revision; syncWatermark = watermark
@@ -793,7 +934,7 @@ final class LiveLANController: ObservableObject {
     }
 
     private func receiveSnapshot(manifest: LiveLANManifest, state: LiveLANState, watermark: UInt64, reason: String?) {
-        guard role == .guest, manifest.room == expectedRoom, manifest.valid, state.valid,
+        guard role == .guest, manifest.room == expectedRoom, manifest.valid, manifest.supports(state),
               watermark <= sequence, self.manifest == nil || self.manifest == manifest,
               !internet || (state.revision >= self.state.revision && watermark >= acceptedGuestWatermark) else { return }
         let first = !hasProof
@@ -845,7 +986,7 @@ final class LiveLANController: ObservableObject {
         }
         ready = true
         peerReady = true
-        if reason == nil { status = "Connected · 2 iPads · shared MIDI, TRIM Output and transport." }
+        if reason == nil { status = "Connected · 2 iPads · \(sharedSummary)." }
     }
 
     private func scheduleRefresh() {
@@ -897,6 +1038,13 @@ final class LiveLANController: ObservableObject {
             })
             let relevant = remote ? changes : changes.filter { !newerIDs.contains($0.id) }
             applyClips(relevant, patchUndo: remote)
+        case .mix(let changes):
+            if !remote, session?.gestureBefore != nil || session?.liveEditBase != nil { return }
+            let newer = Set(pending.values.flatMap { operation -> [UUID] in
+                if case .mix(let deltas) = operation { return deltas.map(\.trackID) }
+                return []
+            })
+            applyMix(remote ? changes : changes.filter { !newer.contains($0.trackID) }, patchUndo: remote)
         case .transport(let transport):
             transportIntent = transport.playing
             applyTransport(transport)
@@ -918,6 +1066,8 @@ final class LiveLANController: ObservableObject {
         let canonical = LiveLANRules.diff(state.clips, snapshot.clips)
         let oldGain = state.gain
         let desiredGain = queuedGain ?? predicted.gain
+        let canonicalMix = LiveLANRules.diffMix(state.mixes ?? [:], snapshot.mixes ?? [:])
+        let actualMix = LiveLANRules.diffMix(mixes, predicted.mixes ?? [:])
 
         // Repair history only for corrected local values or canonically peer-owned changes.
         // A snapshot containing an acknowledged own edit does not turn it into a remote edit,
@@ -932,8 +1082,21 @@ final class LiveLANController: ObservableObject {
         if gain != desiredGain || (oldGain != snapshot.gain && snapshot.gainWriter?.author != role) {
             patchGainHistory(snapshot.gain)
         }
+        // As with clips, don't let local undo reverse the peer's changes or a rejected
+        // conflicting write. Keep independent still-pending mixer moves undoable.
+        var historyMixIDs = Set(actualMix.map(\.trackID))
+        for change in canonicalMix where snapshot.mixWriters?[change.trackID]?.author != role {
+            historyMixIDs.insert(change.trackID)
+        }
+        let historyMix = historyMixIDs.compactMap { id -> LiveLANMixChange? in
+            guard let before = mixes[id], let after = snapshot.mixes?[id] else { return nil }
+            return .init(trackID: id, before: before, after: after)
+        }
+        if !historyMix.isEmpty { patchMixHistory(historyMix) }
         state = snapshot
         applyClips(actual, patchUndo: false)
+        applyMix(actualMix, patchUndo: false)
+        mixes = predicted.mixes ?? [:]
         clips = predicted.clips
         if gain != desiredGain { applyGain(desiredGain, patchUndo: false) }
         transportWork?.cancel(); transportWork = nil; transportGeneration = UUID(); pendingTransport = nil
@@ -957,7 +1120,39 @@ final class LiveLANController: ObservableObject {
         guard let manifest, let id = proofProjectID else { return }
         patchLocalHistory { p in
             guard p.id == id else { return }
-            p.update(manifest.track) { LiveLANClip.overlay(changes, on: &$0.regions) }
+            LiveLANClip.overlay(changes, in: &p, manifest: manifest)
+        }
+    }
+
+    private func patchMixHistory(_ changes: [LiveLANMixChange]) {
+        guard let id = proofProjectID else { return }
+        patchLocalHistory { p in
+            guard p.id == id else { return }
+            for change in changes { p.update(change.trackID) { change.after.apply(to: &$0) } }
+        }
+    }
+
+    private func applyMix(_ changes: [LiveLANMixChange], patchUndo: Bool) {
+        guard !changes.isEmpty, hasProof, let session, let manifest, let projectID = proofProjectID else { return }
+        applying = true
+        defer { applying = false }
+        if patchUndo { patchMixHistory(changes) }
+        let previous = mixes
+        for change in changes { mixes[change.trackID] = change.after }
+        var visualProject = session.project
+        guard visualProject.id == projectID else { return }
+        for change in changes { visualProject.update(change.trackID) { change.after.apply(to: &$0) } }
+        let hasDrag = session.liveEditBase != nil || session.gestureBefore != nil
+        if hasDrag && (previous != mixes || visualProject != session.project) {
+            var engineProject = visualProject
+            for id in manifest.trackIDs {
+                let lane = clips.filter { manifest.trackID(for: $0) == id }.map(\.model)
+                engineProject.update(id) { $0.regions = lane }
+            }
+            session.commit(engineProject)
+            if visualProject != session.project { session.project = visualProject; session.gesture.touched() }
+        } else if visualProject != session.project {
+            session.commit(visualProject)
         }
     }
 
@@ -977,9 +1172,7 @@ final class LiveLANController: ObservableObject {
         guard !changes.isEmpty, hasProof, let session, let manifest, let projectID = proofProjectID else { return }
         func patch(_ p: inout Project) {
             guard p.id == projectID else { return }
-            p.update(manifest.track) { track in
-                LiveLANClip.overlay(changes, on: &track.regions)
-            }
+            LiveLANClip.overlay(changes, in: &p, manifest: manifest)
         }
         applying = true
         defer { applying = false }
@@ -998,7 +1191,10 @@ final class LiveLANController: ObservableObject {
         // committed value. Apply the canonical change even in that same-result case.
         if hasDrag && (previous != clips || visualProject != session.project) {
             var engineProject = visualProject
-            engineProject.update(manifest.track) { $0.regions = clips.map(\.model) }
+            for id in manifest.trackIDs {
+                let lane = clips.filter { manifest.trackID(for: $0) == id }.map(\.model)
+                engineProject.update(id) { $0.regions = lane }
+            }
             session.commit(engineProject)
             if visualProject != session.project { session.project = visualProject; session.gesture.touched() }
         } else if visualProject != session.project {

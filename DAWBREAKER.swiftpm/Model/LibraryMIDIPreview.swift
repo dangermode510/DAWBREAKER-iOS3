@@ -22,7 +22,7 @@ enum MIDIPreviewBuild {
         let notes = file.parts.flatMap(\.notes).filter { !$0.isMuted }
         guard !notes.isEmpty else { return nil }
         let length = lengthBeats ?? loopLength(endBeats: file.endBeats, meter: file.openingMeter)
-        return MIDIPreviewClip(notes: notes.map { (pitch: $0.pitch, start: $0.startBeats, length: $0.lengthBeats, velocity: $0.velocity) },
+        return MIDIPreviewClip(fileNotes: notes, nativeControls: file.parts.flatMap(\.controls),
                                lengthBeats: length)
     }
 
@@ -46,9 +46,12 @@ final class LibraryMIDIPreview: ObservableObject {
     /// A MIDI track is selected, so Play can sound (the keys are lit, not dimmed). Kept here so
     /// rows watch this one value, never the whole session.
     @Published private(set) var hasTarget = false
-    /// Clips already read, newest last (a few dozen at most, a few KB each).
+    /// Clips already read, newest last. Native clips can contain many more
+    /// expression events than the short factory MIDI patterns: bound cached
+    /// events as well as file count (the active file is always retained).
     private var cache: [(url: URL, clip: MIDIPreviewClip)] = []
     private static let cacheSize = 24
+    private static let cacheEventBudget = 100_000
     /// The newest press: a file read in the background that lands after another press is dropped.
     private var press = 0
     private var loadTicket: LoadTicket?
@@ -103,7 +106,11 @@ final class LibraryMIDIPreview: ObservableObject {
                 }
                 self.cache.removeAll { $0.url == url }
                 self.cache.append((url, clip))
-                if self.cache.count > LibraryMIDIPreview.cacheSize { self.cache.removeFirst() }
+                var eventCount = self.cache.reduce(0) { $0 + $1.clip.events.count }
+                while self.cache.count > 1 &&
+                    (self.cache.count > LibraryMIDIPreview.cacheSize || eventCount > LibraryMIDIPreview.cacheEventBudget) {
+                    eventCount -= self.cache.removeFirst().clip.events.count
+                }
                 if let track = self.trackID { session.engine.previewMIDI(trackID: track, clip) }
             }
         }

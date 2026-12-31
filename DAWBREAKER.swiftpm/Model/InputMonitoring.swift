@@ -61,6 +61,31 @@ enum InputMonitoring {
     static func toggled(_ mode: MonitorMode) -> MonitorMode { mode == .on ? .auto : .on }
 }
 
+/// A monitor-only splice after dropping old queued input. It starts at the last heard stereo
+/// sample, advancing by one 32nd at a time to the real signal in 32 frames, even across small render partitions.
+/// Nothing is inserted into the raw input, recording, or sidechain buffers.
+struct MonitorSplice {
+    private static let length = 32
+    private var remaining = 0
+    private var anchorL: Float = 0, anchorR: Float = 0
+    var active: Bool { remaining > 0 }
+
+    @inline(__always) mutating func begin(left: Float, right: Float) {
+        anchorL = left; anchorR = right
+        remaining = Self.length
+    }
+
+    @inline(__always) mutating func reset() { remaining = 0 }
+
+    @inline(__always) mutating func blend(left: Float, right: Float) -> (Float, Float) {
+        guard remaining > 0 else { return (left, right) }
+        let weight = Float(Self.length - remaining + 1) / Float(Self.length)
+        remaining -= 1
+        if remaining == 0 { return (left, right) }
+        return (anchorL + (left - anchorL) * weight, anchorR + (right - anchorR) * weight)
+    }
+}
+
 // MARK: - Where the sound comes out (feedback protection)
 
 enum MonitorRoute: Equatable {

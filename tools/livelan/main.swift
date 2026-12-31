@@ -156,6 +156,85 @@ check(LiveLANRules.pairingTranscript(room: manifest.room, hostNonce: hostNonce, 
 check(LiveLANRules.pairingTranscript(room: manifest.room, hostNonce: hostNonce, guestNonce: guestNonce, author: .guest)
       != LiveLANRules.pairingTranscript(room: manifest.room, hostNonce: UUID(), guestNonce: guestNonce, author: .guest),
       "Pairing proof binds fresh challenge")
+// The multi-track protocol is tested independently of Session and of transport/security adapters.
+func multiTrack(_ name: String) -> LiveLANTrack {
+    .init(id: UUID(), instrument: UUID(), trim: UUID(), name: name, inputTrim: 0,
+          fader: -9, pan: 0, muted: false, solo: false, stereoPan: false, stereoWidth: 1)
+}
+let trackA = multiTrack("Keys"), trackB = multiTrack("Bass")
+var multi = LiveLANManifest()
+multi.track = trackA.id; multi.instrument = trackA.instrument; multi.trim = trackA.trim
+multi.tracks = [trackA, trackB]; multi.seedTempo = 84
+var firstClip = clip; firstClip.trackID = trackA.id
+var secondClip = other; secondClip.trackID = trackB.id
+check(multi.valid && multi.supports([firstClip, secondClip]), "Two tracks preserve explicit lane IDs")
+check(!multi.supports([clip, secondClip]), "Multi snapshots refuse implicit legacy lane IDs")
+var wrongLane = firstClip; wrongLane.trackID = UUID()
+check(!multi.supports([wrongLane]), "Unknown lane cannot form a valid snapshot")
+var invalidTopology = multi; invalidTopology.tracks = [trackA, trackA]
+check(!invalidTopology.valid, "Duplicate track/instrument/trim identities rejected")
+invalidTopology = multi; invalidTopology.tracks?.reverse()
+check(!invalidTopology.valid, "First-track proof identity cannot be reassigned")
+invalidTopology = multi; invalidTopology.seedTempo = nil
+check(!invalidTopology.valid, "Legacy tempo-less topology not multi")
+invalidTopology = multi; invalidTopology.tracks = [trackA]
+check(!invalidTopology.valid, "Multi topology requires two tracks")
+invalidTopology = multi; invalidTopology.tracks = [trackA] + (0..<8).map { multiTrack("Track \($0)") }
+check(!invalidTopology.valid, "Multi topology enforces eight-track bound")
+var badMix = trackB.initialMix; badMix.stereoWidth = 1.1
+check(!badMix.valid, "Out-of-range stereo width refused")
+badMix = trackB.initialMix; badMix.pan = .nan
+check(!badMix.valid, "Nonfinite pan refused")
+if var authority = LiveLANAuthority(manifest: multi, seed: [firstClip, secondClip]) {
+    var peer = authority.state
+    let initial = authority.state
+    check(multi.supports(initial) && initial.mixes?.count == 2, "Seed creates complete per-track mixer state")
+    let snapshot = LiveLANWire.multiSnapshot(manifest: multi, state: initial, guestWatermark: 0, reason: nil)
+    let inet = LiveLANWire.internetMultiSnapshot(manifest: multi, state: initial, guestWatermark: 0, syncID: UUID(), reason: nil)
+    check(LiveLANCodec.encode(snapshot).flatMap(LiveLANCodec.decode) == snapshot, "Nearby multi snapshot roundtrip")
+    check(LiveLANCodec.encode(inet).flatMap(LiveLANCodec.decode) == inet, "Internet multi snapshot roundtrip")
+    var incomplete = initial; incomplete.mixes?[trackB.id] = nil
+    check(!multi.supports(incomplete), "Missing lane mixer state fails exact manifest projection")
+    incomplete = initial; incomplete.mixWriters = nil
+    check(!multi.supports(incomplete), "Missing mixer writer table refused")
+    var target = firstClip; target.trackID = trackB.id
+    let move = LiveLANOperation.clips([.init(id: target.id, before: firstClip, after: target)])
+    if case .accepted(let event) = authority.accept(.init(room: multi.room, sequence: 1, operation: move), from: .host, now: 120) {
+        check(peer.receive(event, in: multi.room) == .applied && peer == authority.state,
+              "Cross-track move atomically changes lane and preserves full clip")
+        check(peer.clips.filter { $0.id == target.id }.count == 1 && peer.clips.first { $0.id == target.id } == target,
+              "No duplicate or lost clip after cross-lane move")
+        check(peer.receive(event, in: multi.room) == .duplicate, "Repeated multi-lane event is idempotent")
+    } else { check(false, "Valid cross-track move accepted") }
+    let saved = authority.state
+    let outOfScope = LiveLANOperation.clips([.init(id: target.id, before: target, after: wrongLane)])
+    check(authority.accept(.init(room: multi.room, sequence: 1, operation: outOfScope), from: .guest, now: 121) == .rejected
+          && authority.state == saved, "Foreign lane edit refused without state mutation")
+    var adjusted = trackB.initialMix; adjusted.fader = -12; adjusted.pan = 0.4
+    let delta = LiveLANMixChange(trackID: trackB.id, before: trackB.initialMix, after: adjusted)
+    if case .accepted(let event) = authority.accept(.init(room: multi.room, sequence: 2, operation: .mix([delta])), from: .guest, now: 122) {
+        check(peer.receive(event, in: multi.room) == .applied && peer == authority.state,
+              "Mixer delta reaches replica and converges")
+        check(peer.mixes?[trackB.id] == adjusted && peer.mixWriters?[trackB.id]?.author == .guest,
+              "Exact per-track mix and latest writer retained")
+    } else { check(false, "Valid mix delta accepted") }
+    let mixSaved = authority.state
+    var ownAdjusted = trackA.initialMix; ownAdjusted.muted = true
+    let ownDelta = LiveLANMixChange(trackID: trackA.id, before: trackA.initialMix, after: ownAdjusted)
+    check(authority.accept(.init(room: multi.room, sequence: 2, operation: .mix([delta, ownDelta])), from: .host, now: 123) == .rejected
+          && authority.state == mixSaved, "Mixed batch with stale member cannot partially mutate independent lane")
+    let foreignDelta = LiveLANMixChange(trackID: UUID(), before: trackA.initialMix, after: ownAdjusted)
+    check(authority.accept(.init(room: multi.room, sequence: 3, operation: .mix([foreignDelta])), from: .host, now: 124) == .rejected
+          && authority.state == mixSaved, "Mixer cannot address a foreign track")
+    let replayed = LiveLANRules.replay([.mix([delta]), .mix([ownDelta])], over: mixSaved)
+    check(replayed.mixes?[trackA.id] == ownAdjusted && replayed.mixes?[trackB.id] == adjusted
+          && replayed.clips == mixSaved.clips && replayed.gain == mixSaved.gain,
+          "Independent pending mixer move survives reconnect; stale dependent delta discarded")
+    check(authority.guestWatermark == 2, "Guest watermark reflects the most recent accepted sequence")
+} else { check(false, "Valid multi seed establishes bounded authority") }
+check(LiveLANAuthority(manifest: multi, seed: [firstClip, wrongLane]) == nil, "Multi seed rejects foreign regions")
+check(LiveLANAuthority(manifest: multi, seed: []) == nil, "Empty multi source is rejected")
+
 LiveLANController.runControllerChecks { ok, msg in check(ok, msg) }
 
 // Clock offset measured in each device's uptime, not wall time. First sample asymmetric,

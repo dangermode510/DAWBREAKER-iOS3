@@ -52,7 +52,9 @@ struct InstrumentSlot: Equatable {
     var source: String
     var auState: Data? = nil
 }
-enum TrackKind: Equatable { case midi, bus, master }
+enum TrackKind: Equatable { case audio, midi, bus, master }
+enum TrackOutput: Equatable { case automatic, stereo, none }
+enum PanMode: Equatable { case balance, stereoPan }
 struct Track: Equatable {
     var id = UUID()
     var name: String
@@ -66,6 +68,22 @@ struct Track: Equatable {
     var stackCollapsed = false
     var testSignal = false
     var solo = false
+    var stackKind: Int? = nil
+    var stackParentID: UUID? = nil
+    var sequencer: Int? = nil
+    var seqLane: Int? = nil
+    var frozenClipID: UUID? = nil
+    var internalMidiIn: UUID? = nil
+    var trackOff = false
+    var soloSafe = false
+    var output: TrackOutput = .automatic
+    var sendLevels: [Double] = [0, 0, 0]
+    var inputTrimDecibels: Double = 0
+    var faderDecibels: Double = 0
+    var pan: Double = 0
+    var mute = false
+    var panMode: PanMode = .balance
+    var stereoWidth: Double = 1
 }
 struct TrackWindows: Equatable {}
 struct QuickControlPicks: Equatable {}
@@ -262,6 +280,113 @@ extension LiveLANController {
         let meterHost = LiveLANController(session: meterSession)
         meterHost.host(copySelectedMIDI: true)
         check(meterHost.role == nil && meterSession.saved.isEmpty, "Non-4/4 source is refused before project mutation")
+        // Exercise the public multi-track action rather than bypassing the coordinator.
+        // Source and proof remain different tapes, but their bounded shared IDs stay intact.
+        let multiSession = Session()
+        var first = Track(name: "Keys", kind: .midi)
+        var second = Track(name: "Bass", kind: .midi)
+        first.regions = [x.model]; second.regions = [y.model]
+        first.faderDecibels = -8; first.pan = -0.25
+        second.inputTrimDecibels = 4; second.panMode = .stereoPan; second.stereoWidth = 0.5
+        second.mute = true
+        multiSession.project.tempo = 88
+        multiSession.project.tracks = [first, second]
+        let beforeMulti = multiSession.project
+        let multiHost = LiveLANController(session: multiSession)
+        multiSession.liveLAN = multiHost
+        multiHost.host(copyMIDIProject: true)
+        check(multiHost.role == .host && multiSession.project.id != beforeMulti.id && multiSession.saved.contains(beforeMulti),
+              "Multi-track host saves the original before establishing a new proof")
+        check(multiSession.project.tracks.map(\.id) == [first.id, second.id] && multiSession.project.tempo == 88,
+              "Both track identifiers, order, and project tempo retained")
+        check(multiSession.project.tracks.map(\.regions) == [first.regions, second.regions],
+              "Distinct track clips and editable native IDs retained")
+        check(multiSession.project.track(first.id).map(LiveLANMix.init) == LiveLANMix(first)
+              && multiSession.project.track(second.id).map(LiveLANMix.init) == LiveLANMix(second),
+              "Initial direct mixer state round-trips both lanes")
+        if let room = multiHost.roomID, let link = multiHost.link as? LiveLANLink {
+            link.onConnection(true)
+            let multiGuestSession = Session()
+            let multiGuest = LiveLANController(session: multiGuestSession)
+            multiGuestSession.liveLAN = multiGuest
+            multiGuest.role = .guest; multiGuest.expectedRoom = room
+            let multiGuestLink = LiveLANLink()
+            multiGuest.bindLink(multiGuestLink); multiGuestLink.onConnection(true)
+            if let packet = link.sent.first(where: { if case .multiSnapshot = $0 { return true }; return false }) {
+                multiGuestLink.onMessage(packet)
+                check(multiGuest.state == multiHost.state && multiGuest.manifest == multiHost.manifest,
+                      "Nearby multi-snapshot installs exact authority state")
+                check(multiGuestSession.project.tracks.map(\.id) == [first.id, second.id]
+                      && multiGuestSession.project.tracks.map(\.regions) == [first.regions, second.regions],
+                      "Guest receives both editable lanes on its own tape")
+                // Seed the deterministic clock/ready boundary after testing the real snapshot.
+                multiGuest.ready = true; multiGuest.connected = true; multiHost.ready = true
+                multiGuestSession.edit("Bass fader") { p in p.update(second.id) { $0.faderDecibels = -14 } }
+                let guestMixRequest = multiGuestLink.sent.compactMap { wire -> LiveLANRequest? in
+                    if case .request(let request) = wire, case .mix = request.operation { return request }
+                    return nil
+                }.last
+                if let guestMixRequest {
+                    multiHost.accept(guestMixRequest, from: .guest)
+                    if let event = link.sent.last(where: { if case .event = $0 { return true }; return false }) {
+                        multiGuest.receive(event)
+                    } else { check(false, "Host must broadcast accepted mix event") }
+                    check(multiSession.project.track(second.id)?.faderDecibels == -14
+                          && multiGuestSession.project.track(second.id)?.faderDecibels == -14
+                          && multiGuest.state == multiHost.state && multiGuest.pending.isEmpty,
+                          "Actual guest mix commit converges with host")
+                } else { check(false, "Guest mixer edit must produce a scoped wire delta") }
+                // Local undoable clip move on the first track, then independent peer merge.
+                multiSession.edit("Move keys across lanes") { p in
+                    p.update(first.id) { $0.regions.removeAll { $0.id == x.id } }
+                    p.update(second.id) { $0.regions.append(x.model) }
+                }
+                if let event = link.sent.last(where: { if case .event = $0 { return true }; return false }) {
+                    multiGuest.receive(event)
+                }
+                check(multiSession.project.track(first.id)?.regions.isEmpty == true
+                      && multiGuestSession.project.track(first.id)?.regions.isEmpty == true
+                      && multiGuestSession.project.track(second.id)?.regions.contains(where: { $0.id == x.id }) == true,
+                      "Cross-track move preserves the original clip ID exactly once")
+                let beforeUndo = multiGuestSession.history.undo(current: multiGuestSession.project)
+                check(beforeUndo?.track(second.id)?.faderDecibels == second.faderDecibels
+                      && beforeUndo?.track(second.id)?.regions.contains(where: { $0.id == x.id }) == true,
+                      "Undo guest mix does not reverse host cross-track move")
+            } else { check(false, "Nearby multi copy must use explicit multi snapshot case") }
+            multiGuest.leave()
+        } else { check(false, "Multi-track host establishes Nearby room and link") }
+        multiHost.leave()
+        // Refuse topology/routing losses and a failed save without opening a new local tape.
+        for kind in 0..<5 {
+            let blocked = Session()
+            var a = first
+            var b = second
+            switch kind {
+            case 0: b.kind = .audio
+            case 1: b.sendLevels[0] = 0.1
+            case 2: b.stackParentID = a.id
+            case 3: a.regions[0].notes[0].chance = 0.25
+            default: blocked.saveSucceeds = false
+            }
+            blocked.project.tracks = [a, b]
+            let original = blocked.project
+            let candidate = LiveLANController(session: blocked)
+            blocked.liveLAN = candidate
+            candidate.host(copyMIDIProject: true)
+            check(candidate.role == nil && blocked.project == original && blocked.saved.isEmpty,
+                  "Unsupported or unsaved multi tape refuses without data loss: case \(kind)")
+        }
+        let internetSession = Session()
+        internetSession.project = beforeMulti
+        let internetMulti = LiveLANController(session: internetSession)
+        internetSession.liveLAN = internetMulti
+        internetMulti.hostInternet(access: "fixture", copyMIDIProject: true)
+        if let link = internetMulti.link as? LiveInternetLink {
+            link.onConnection(true)
+            check(link.sent.contains { if case .internetMultiSnapshot = $0 { return true }; return false },
+                  "Internet host selects explicit multi-snapshot through the existing secure link")
+        } else { check(false, "Internet multi host establishes link") }
+        internetMulti.leave()
         var editedX = x; editedX.notes[0].pitch = 64
         let manifest = LiveLANManifest()
         var authority = LiveLANAuthority(manifest: manifest)

@@ -343,6 +343,103 @@ struct Region: Codable, Equatable, Identifiable {
         let delta = lo - startBeats
         r.startBeats = lo
         r.lengthBeats = hi - lo
+        // Preserve the compact loop when rotation alone is equivalent. Conditional
+        // passes, controller chases/resets, and held/retriggered notes at a cut need
+        // actual original repeat windows: rotating their start times loses phase.
+        let period = looped ? max(loopLengthBeats > 0 ? loopLengthBeats : lengthBeats, Region.minimumLengthBeats) : lengthBeats
+        let phase = delta.truncatingRemainder(dividingBy: period)
+        func needsWindows(_ source: [MidiNote], _ controls: [MidiControl]) -> Bool {
+            if delta <= 0 { return false }
+            if !controls.isEmpty || (looped && source.contains(where: { ($0.repeatEvery ?? 1) > 1 })) { return true }
+            return MidiNote.performed(source).contains {
+                let start = $0.startBeats - offsetBeats
+                let end = min(period, $0.endBeats - offsetBeats)
+                return start >= 0 && start < phase && end > phase
+                    || (looped && phase != 0 && start >= phase && start < period && $0.endBeats - offsetBeats > period)
+            }
+        }
+        if needsWindows(notes, controls) || midiTakes.contains(where: { needsWindows($0.notes, $0.controls) }) {
+            // Bound the potentially expanded clip before writing anything to the project.
+            let count = ceil((hi - lo) / period) + 1
+            func capacity(_ notes: [MidiNote], _ controls: [MidiControl]) -> Int {
+                let noteCount = notes.reduce(0) { $0 + ($1.ratchetBeats == nil ? 1 : 128) }
+                return noteCount + 2 * controls.count
+            }
+            let sourceCount = ([capacity(notes, controls)] + midiTakes.map { capacity($0.notes, $0.controls) }).reduce(0, +)
+            guard count.isFinite, count * Double(sourceCount) <= 250_000 else { return nil }
+            let firstRepeat = looped ? Int((delta / period).rounded(.down)) : 0
+            func expand(_ notes: [MidiNote], _ controls: [MidiControl]) -> ([MidiNote], [MidiControl]) {
+                let performed = MidiNote.performed(notes)
+                var result: [MidiNote] = [], cc: [MidiControl] = []
+                var used = Set<UUID>()
+                var repetition = firstRepeat
+                while true {
+                    let repeatStart = Double(repetition) * period
+                    let window = min(period, lengthBeats - repeatStart)
+                    let a = max(delta, repeatStart), b = min(hi - startBeats, repeatStart + window)
+                    if b <= a || window <= 0 { break }
+                    for original in performed {
+                        let start = original.startBeats - offsetBeats
+                        guard start >= 0, start < window else { continue }
+                        let end = min(original.endBeats - offsetBeats, window)
+                        let onset = max(a, repeatStart + start), release = min(b, repeatStart + end)
+                        guard release > onset else { continue }
+                        var n = original
+                        if !used.insert(n.id).inserted { n.id = UUID() }
+                        n.startBeats = onset - delta
+                        n.lengthBeats = release - onset
+                        if let every = n.repeatEvery, every > 1 {
+                            let originalPhase = min(Int(every), max(1, Int(n.repeatPass ?? 1))) - 1
+                            n.repeatPass = UInt8((originalPhase + Int(every) - repetition % Int(every)) % Int(every) + 1)
+                        }
+                        result.append(n)
+                    }
+                    // Emit the original window (including internal reset messages).
+                    // For a partial first window, chase its last earlier held value.
+                    var chase: [Int: MidiControl] = [:]
+                    if repetition == firstRepeat && repetition > 0 {
+                        MidiControls.window(controls, offset: offsetBeats, windowEnd: period, base: repeatStart - period) { _, c in
+                            if c.canChase && c.voice?.isNoteAddressed != true { chase[c.addressKey] = c }
+                        }
+                    }
+                    var windowControls: [MidiControl] = []
+                    MidiControls.window(controls, offset: offsetBeats, windowEnd: window, base: repeatStart) { beat, original in
+                        var c = original
+                        if beat < a {
+                            if c.canChase && c.voice?.isNoteAddressed != true { chase[c.addressKey] = c }
+                        } else if beat < b {
+                            if beat == a { chase.removeValue(forKey: c.addressKey) }
+                            c.beat = beat - delta
+                            windowControls.append(c)
+                        } else if beat == b && b < hi - startBeats {
+                            c.beat = beat - delta
+                            windowControls.append(c)
+                        }
+                    }
+                    for (_, original) in chase.sorted(by: { $0.key < $1.key }) {
+                        var c = original; c.beat = a - delta; cc.append(c)
+                    }
+                    cc += windowControls
+                    if !looped || b >= hi - startBeats { break }
+                    repetition += 1
+                }
+                return (result, cc)
+            }
+            let baked = expand(notes, controls)
+            r.notes = baked.0
+            r.controls = baked.1
+            for i in r.midiTakes.indices {
+                let take = r.midiTakes[i]
+                let baked = expand(take.notes, take.controls)
+                r.midiTakes[i].notes = baked.0
+                r.midiTakes[i].controls = baked.1
+            }
+            guard r.notes.count + r.controls.count + r.midiTakes.reduce(0, { $0 + $1.notes.count + $1.controls.count }) <= 250_000 else { return nil }
+            r.offsetBeats = 0
+            r.looped = false
+            r.loopLengthBeats = 0
+            return r
+        }
         if looped {
             let period = max(loopLengthBeats > 0 ? loopLengthBeats : lengthBeats, Region.minimumLengthBeats)
             r.loopLengthBeats = period
@@ -363,6 +460,9 @@ struct Region: Codable, Equatable, Identifiable {
         guard kind == .midi, start.isFinite, end.isFinite, end > start, endBeats > start, startBeats < end else { return [self] }
         let before = sequencerSlice(from: startBeats, to: start)
         var after = sequencerSlice(from: end, to: endBeats)
+        // A bounded expansion refused a real remainder. Leave the source intact;
+        // the Record transaction checks for overlap before it edits any track.
+        if (start > startBeats && before == nil) || (end < endBeats && after == nil) { return [self] }
         if before != nil, after != nil { after?.id = UUID() }
         return [before, after].compactMap { $0 }
     }

@@ -1,0 +1,22 @@
+name: Q-Sampler loop-boundary regression
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'DAWBREAKER.swiftpm/Native/QSVoice.cpp'
+      - 'DAWBREAKER.swiftpm/Engine/QuickSamplerDSP.swift'
+      - 'tools/qsvoices/**'
+      - '.github/workflows/qs-loop-regression.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  qs-loops:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: clang++ --version && swiftc --version
+      - run: sh tools/qsvoices/check.sh

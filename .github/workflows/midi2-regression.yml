@@ -4,6 +4,9 @@ on:
     branches: [midi2-foundation]
   pull_request:
     paths:
+      - 'DAWBREAKER.swiftpm/Engine/MidiTrackPlayer.swift'
+      - 'DAWBREAKER.swiftpm/Model/LibraryMIDIPreview.swift'
+      - 'tools/midipreview/**'
       - 'DAWBREAKER.swiftpm/Model/MIDIFile.swift'
       - 'DAWBREAKER.swiftpm/Model/MIDI2*.swift'
       - 'DAWBREAKER.swiftpm/Model/MidiControls.swift'
@@ -34,6 +37,7 @@ jobs:
       - run: sh tools/qsvoices/check.sh
       - run: sh tools/midilearn/check.sh
       - run: sh tools/midifile/check.sh
+      - run: sh tools/midipreview/check.sh
       - run: sh tools/stepinput/check.sh
       - run: sh tools/beatseq/check.sh
       - run: sh tools/livelan/check.sh

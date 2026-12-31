@@ -23,6 +23,7 @@ SWIFT
   awk '/^struct MidiNote: Codable/,/^}/' "$app/Model/Regions.swift"
   awk '/^enum GrooveSwing/,/^}/' "$app/Model/BeatGrid.swift"
   awk '/^struct MidiControl: Codable/,/^}/' "$app/Model/MidiControls.swift"
+  awk '/^enum MidiControls /,/^}/' "$app/Model/MidiControls.swift"
   awk '/^struct AudioTake: Codable/,/^}/' "$app/Model/AudioTakesChords.swift"
   awk '/^extension Region \{/,/^}/' "$app/Model/AudioTakesChords.swift"
   # A MIDI region's Quantize and playback rows (Region.params, Region.playbackNotes).

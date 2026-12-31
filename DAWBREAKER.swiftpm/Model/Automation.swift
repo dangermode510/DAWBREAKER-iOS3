@@ -131,6 +131,176 @@ struct AutomationLane: Codable, Equatable, Identifiable {
     }
 }
 
+/// The pure range splice used by Sequencer Record. Keep lane identity and every
+/// untouched point. Only segments intersected by the cut need resampling, because
+/// a truncated quadratic/S curve is not generally representable by the same shape.
+enum SequencerAutomationSplice {
+    static let edge = 1e-6
+
+    // Linearize only truncated nonlinear segments. An S has a distinct join at
+    // its midpoint (a cusp at full strength); subdivide on that exact beat first.
+    private static func interior(_ a: AutomationPoint, _ b: AutomationPoint, _ from: Double, _ to: Double) -> [AutomationPoint] {
+        guard to > from, b.beat > a.beat, abs(a.playCurve) > 1e-9 else { return [] }
+        let tolerance = max(1e-10, abs(b.value - a.value) * 1e-5)
+        func value(_ x: Double) -> Double {
+            AutomationCurve.value(from: a.value, to: b.value, at: (x - a.beat) / (b.beat - a.beat), curve: a.playCurve)
+        }
+        var out: [AutomationPoint] = []
+        func split(_ lo: Double, _ hi: Double, _ vl: Double, _ vh: Double, depth: Int) {
+            let mid = (lo + hi) / 2
+            var error: Double = 0
+            let fractions: [Double] = [0.25, 0.5, 0.75]
+            let beatSpan: Double = hi - lo
+            let levelSpan: Double = vh - vl
+            for f in fractions {
+                let x: Double = lo + beatSpan * f
+                let linear: Double = vl + levelSpan * f
+                let delta: Double = value(x) - linear
+                error = max(error, abs(delta))
+            }
+            guard error > tolerance, depth < 40, beatSpan > 2e-9, mid > lo, mid < hi else { return }
+            let v = value(mid)
+            split(lo, mid, vl, v, depth: depth + 1)
+            out.append(AutomationPoint(beat: mid, value: v))
+            split(mid, hi, v, vh, depth: depth + 1)
+        }
+        let join = a.beat + (b.beat - a.beat) / 2
+        if AutomationCurve.isS(a.playCurve), join > from, join < to {
+            let v = value(join)
+            split(from, join, value(from), v, depth: 0)
+            out.append(AutomationPoint(beat: join, value: v))
+            split(join, to, v, value(to), depth: 0)
+        } else {
+            split(from, to, value(from), value(to), depth: 0)
+        }
+        return out
+    }
+
+    static func sample(_ lane: AutomationLane, from: Double, to: Double, base: Double) -> [AutomationPoint] {
+        guard to > from else { return [] }
+        let sorted = lane.sorted
+        let last = to - min(edge, (to - from) / 4)
+        let beats = [from] + sorted.filter { $0.beat > from && $0.beat < last }.map(\.beat) + [last]
+        var result: [AutomationPoint] = []
+        for i in 0..<(beats.count - 1) {
+            let lo = beats[i], hi = beats[i + 1]
+            var point = sorted.first(where: { $0.beat == lo }) ?? AutomationPoint(beat: lo, value: lane.value(atBeat: lo) ?? base)
+            if let a = sorted.last(where: { $0.beat <= lo }),
+               let b = sorted.first(where: { $0.beat > lo }),
+               lo != a.beat || hi != b.beat {
+                point.curve = 0
+                point.sCurve = false
+                result.append(point)
+                result += interior(a, b, lo, hi)
+            } else {
+                result.append(point)
+            }
+        }
+        result.append(AutomationPoint(beat: last, value: lane.value(atBeat: last) ?? base))
+        return result
+    }
+
+    /// A small deterministic fade-free boundary: the left-side value holds right up
+    /// to the new attack, and the previous song value resumes at the exclusive end.
+    /// Resample the affected exterior portions only; points on untouched segments
+    /// (including their IDs and curve shape) remain as saved.
+    static func replacing(_ old: AutomationLane, with points: [AutomationPoint],
+                          sourceStart: Double, at start: Double, end: Double, base: Double) -> AutomationLane {
+        guard end > start, !points.isEmpty else { return old }
+        var lane = old
+        let sorted = old.sorted
+        let epsilon = min(edge, (end - start) / 4)
+        let leftEdge = max(0, start - epsilon)
+        var left = sorted.filter { $0.beat < leftEdge }
+        var right = sorted.filter { $0.beat >= end }
+        if start > 0 {
+            if let a = left.last, let b = sorted.first(where: { $0.beat >= leftEdge }), a.beat < leftEdge {
+                if b.beat > leftEdge {
+                    left[left.count - 1].curve = 0
+                    left[left.count - 1].sCurve = false
+                    left += interior(a, b, a.beat, leftEdge)
+                }
+            } else if !left.isEmpty {
+                left[left.count - 1].curve = 0
+                left[left.count - 1].sCurve = false
+            }
+            if let boundary = sorted.first(where: { $0.beat == leftEdge }) {
+                var p = boundary; p.curve = 0; p.sCurve = false; left.append(p)
+            } else {
+                left.append(AutomationPoint(beat: leftEdge, value: old.value(atBeat: leftEdge) ?? base))
+            }
+        }
+        if right.first?.beat != end {
+            var restored = [AutomationPoint(beat: end, value: old.value(atBeat: end) ?? base)]
+            if let b = right.first, let a = sorted.last(where: { $0.beat < end }) {
+                restored += interior(a, b, end, b.beat)
+            }
+            right = restored + right
+        }
+        let copied = points.map { point -> AutomationPoint in
+            var p = point
+            p.id = UUID()
+            p.beat = start + (point.beat - sourceStart)
+            return p
+        }
+        lane.points = left + copied + right
+        return lane
+    }
+}
+
+enum SequencerAutomationSpliceSelfTest {
+    static func failures() -> [String] {
+        var errors: [String] = []
+        let raw = AutomationLane(target: .volume, points: [
+            AutomationPoint(beat: 4, value: -20),
+            AutomationPoint(beat: 5, value: -10),
+            AutomationPoint(beat: 6, value: -30)])
+        let captured = SequencerAutomationSplice.sample(raw, from: 4.5, to: 5.5, base: -60)
+        for curve in [-1.0, -0.8, 0, 0.8, 1.0] {
+            for isS in [false, true] {
+                let a = AutomationPoint(beat: 0, value: -60, curve: curve, sCurve: isS)
+                let b = AutomationPoint(beat: 8, value: 6, curve: curve, sCurve: isS)
+                let c = AutomationPoint(beat: 16, value: -60)
+                let d = AutomationPoint(beat: 20, value: -30)
+                let old = AutomationLane(target: .volume, points: [a,b,c,d])
+                let partial = SequencerAutomationSplice.sample(old, from: 1.7, to: 6.3, base: -60)
+                let partialLane = AutomationLane(target: .volume, points: partial)
+                for step in 0...2300 {
+                    let t = 1.7 + Double(step) / 500
+                    if abs((partialLane.value(atBeat: t) ?? 0) - (old.value(atBeat: t) ?? 0)) > 0.002 {
+                        errors.append("captured nonlinear segment changed at \(t)"); break
+                    }
+                }
+                let after = SequencerAutomationSplice.replacing(old, with: captured, sourceStart: 4.5, at: 2.5, end: 3.5, base: -60)
+                if after.id != old.id || !after.points.contains(where: { $0 == b }) || !after.points.contains(where: { $0 == d }) {
+                    errors.append("unaffected lane/point identity changed")
+                }
+                for step in 0...10000 {
+                    let t = Double(step) / 500
+                    if t < 2.49999 || t >= 3.5 {
+                        if abs((after.value(atBeat: t) ?? 0) - (old.value(atBeat: t) ?? 0)) > 0.002 {
+                            errors.append("exterior curve changed at \(t)"); break
+                        }
+                    } else if t >= 2.5 && t < 3.49999 {
+                        if abs((after.value(atBeat: t) ?? 0) - (raw.value(atBeat: t + 2) ?? 0)) > 0.0001 {
+                            errors.append("captured curve changed at \(t)"); break
+                        }
+                    }
+                }
+            }
+        }
+        let empty = AutomationLane(target: .volume)
+        let new = SequencerAutomationSplice.replacing(empty, with: captured, sourceStart: 4.5, at: 8, end: 9, base: -11)
+        if new.value(atBeat: 0) != -11 || new.value(atBeat: 9) != -11 || new.value(atBeat: 8) != -15 {
+            errors.append("new lane did not restore previous baseline")
+        }
+        if let data = try? JSONEncoder().encode(new), let recalled = try? JSONDecoder().decode(AutomationLane.self, from: data) {
+            if recalled != new { errors.append("recorded lane did not recall exactly") }
+        } else { errors.append("recorded lane could not encode/decode") }
+        return errors
+    }
+}
+
 /// The shapes a segment can take from the lane's menu (a handle drag then bends it further).
 enum AutomationShape: CaseIterable {
     case straight, exponential, logarithmic, sCurve

@@ -21,7 +21,9 @@ sed 's/^import Atomics$//' "$A/Engine/RenderAhead.swift" > "$W/RenderAhead.swift
 sed 's/^import Atomics$//' "$A/Engine/MidiActivity.swift" > "$W/MidiActivity.swift"
 # The pieces of model files the engine needs (the rest of those files needs the whole app).
 { echo "import Foundation"; awk '/^enum TrackKind/,/^}/; /^struct TestSignal/,/^}/' "$A/Model/Project.swift"
-  awk '/^final class ClipBuffer/,/^}/; /^struct RegionPlay/,/^}/' "$A/Engine/AudioClips.swift"; } > "$W/model.swift"
+  awk '/^final class ClipBuffer/,/^}/; /^struct RegionPlay/,/^}/' "$A/Engine/AudioClips.swift"
+  # The native audition clip now uses the real editable note model.
+  awk '/^struct MidiNote: Codable/,/^}/' "$A/Model/Regions.swift"; } > "$W/model.swift"
 { echo "import Foundation"; awk '/^struct MusicalKey/,/^}/' "$A/Model/Project.swift"; } > "$W/key.swift"
 { echo "import Foundation"; awk '/^protocol StockInstrument/,/^}/; /^extension StockInstrument {/,/^}/; /^protocol StockAutomatedInstrument/,/^}/; /^final class HostClockBox/,/^}/' "$A/Stock/StockPlugins.swift"; } > "$W/stockp.swift"
 { echo "import Foundation"; awk '/^enum InstrumentScale/,/^}/; /^struct TuningSettings/,/^}/' "$A/Model/Settings.swift"; } > "$W/tuneset.swift"
@@ -35,7 +37,7 @@ awk '/^extension Session \{/{exit}
 "$SWIFTC" -O -wmo -swift-version 5 -module-name MemoryCheck -I "$here/cmalloc" -o "$W/memcheck" \
   "$here/../dspsession/stubs.swift" "$here/../dspsession/atomics_shim.swift" "$here/../cpu/vdsp_shim.swift" "$here/main.swift" "$A/Tests/MemorySelfTest.swift" \
   "$W/buf.swift" "$W/Spectral.swift" "$W/FFTConvolver.swift" "$W/RenderWorkers.swift" "$W/RenderAhead.swift" "$W/MidiActivity.swift" "$W/model.swift" "$W/key.swift" \
-  "$W/stockp.swift" "$W/tuneset.swift" "$W/SendModes.swift" "$W/MidiControls.swift" "$W/MidiTrackPlayer.swift" "$A/Model/TrackPlayback.swift" "$A/Model/MIDI2Voice.swift" "$A/Engine/MIDI2Event.swift" "$A/Model/ChordFollow.swift" "$W/InternalMIDI.swift" \
+  "$W/stockp.swift" "$W/tuneset.swift" "$W/SendModes.swift" "$W/MidiControls.swift" "$W/MidiTrackPlayer.swift" "$A/Model/TrackPlayback.swift" "$A/Model/MIDI2Voice.swift" "$A/Model/MIDI2Note.swift" "$A/Engine/MIDI2Event.swift" "$A/Model/ChordFollow.swift" "$W/InternalMIDI.swift" \
   "$A"/Catalog/Modules/ApprovedModules.swift "$A"/Catalog/Modules/DynamicsModules.swift "$A"/Catalog/Modules/MidiModules.swift \
   "$A"/Catalog/Modules/ModuleBase.swift "$A"/Catalog/Modules/PitchModules.swift "$A"/Engine/PitchCorrection.swift "$A"/Catalog/Modules/TimeModules.swift \
   "$A"/Catalog/Modules/ToneModules.swift "$A"/Catalog/Modules/VisualModules.swift "$A"/Catalog/Modules/FXKit.swift "$A"/Catalog/Modules/FXKit2.swift "$A"/Catalog/Modules/FXAmps.swift "$A"/Catalog/Modules/FXDelay.swift "$A"/Catalog/Modules/FXDrive.swift "$A"/Catalog/Modules/FXFilters.swift "$A"/Catalog/Modules/FXModulation.swift "$A"/Catalog/Modules/FXModulation2.swift "$A"/Catalog/Modules/FXReverb.swift "$A"/Catalog/Modules/FXStrips.swift "$A"/Catalog/Modules/ModuleClock.swift "$A"/Catalog/Modules/ParameterDisplay.swift \
@@ -47,3 +49,4 @@ awk '/^extension Session \{/{exit}
   "$A/Engine/DSPKit.swift" "$A/Engine/BinauralRenderer.swift" "$A/Engine/Flashback.swift" "$A/Engine/ImmersiveLoudnessMeter.swift" \
   "$A/Engine/WavePeaks.swift" "$A/Engine/ClipMemory.swift" "$A/Engine/ClipPrefetch.swift" "$A/Engine/QuickSamplerDSP.swift" "$A/Engine/QSFreeze.swift" "$A/Engine/NoteName.swift" "$A/Engine/PrismEQDSP.swift" "$A/Engine/PrismLinearPhase.swift" "$A/Engine/PrismSpectral.swift" "$A/Engine/DownshiftDSP.swift" "$A/Engine/DSPClock.swift" "$A/Engine/RealtimeCalls.swift"
 "$W/memcheck"
+

@@ -85,3 +85,35 @@ and keep the local tape; do not use unsupported controls to establish sonic pari
   latency. The focused Linux check covers the wire/host rules and real stored model bridge;
   signed iOS build, on-device UI/engine interaction and physical audio/latency measurements
   remain required. Do not deploy to TestFlight without the owner's separate request.
+
+## Multi-track MIDI copy milestone
+
+The explicit **Host multi-track MIDI copy** option makes a separate proof tape from a
+4/4 project with 2–8 ordinary MIDI tracks. The original tape is saved first. It
+keeps the source track IDs and names/order, clip and note IDs, tempo, and supported
+direct-stereo mixer controls (input trim, fader, pan, mute, solo, stereo-pan mode
+and width). Every lane uses the same fresh stock INIT synth and stock TRIM, not
+the source instrument or arbitrary plug-in state. Only the original first-track
+TRIM Output is a shared plug-in parameter. All advanced source project settings,
+MIDI/effect chains, original instruments, audio files, and automation remain local.
+The proof refuses unsupported region fields, sends, non-stereo output, frozen
+tracks, sequencer/stack lanes, internal MIDI routes and invalid/oversized data.
+It also refuses an entirely empty source; the ordinary new proof and selected
+single-track copy remain available.
+
+The manifest pins the shared track list and explicit clip destinations. New
+multi-snapshot wire cases prevent older peers from silently ignoring additional
+tracks. There are bounded clip/note/track budgets across the entire copy. Each
+per-track mixer edit is committed at the end of the control gesture; an atomic
+conditional before/after delta and last-writer table support local undo and
+conflict recovery without deleting an independent edit on a different track.
+Clip moves between shared lanes preserve identity. Unsupported topology or
+plug-in edits end collaboration and keep the changed tape locally.
+
+Run the existing Linux Foundation test with the actual authority and Session
+coordinator at `sh tools/livelan/check.sh`. The fixtures cover source-save and
+routing refusals, exact multi snapshots in both transports, cross-track moves,
+mix conflicts, reconnect prediction and local undo preserving peer-owned moves.
+Native archive and two-device playback/gesture tests are still required. This
+is not full DAW project synchronization or a general audio-sharing feature; no
+new network permissions, cloud service or billing changes are needed for Nearby.

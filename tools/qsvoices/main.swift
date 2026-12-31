@@ -197,5 +197,67 @@ let stealOK = worstBurst < 0.02
 if !stealOK { failures += 1 }
 print((stealOK ? "ok   " : "FAIL ") + "STEAL FADE".padding(toLength: 18, withPad: " ", startingAt: 0)
       + String(format: "loudest return after the fade ends: %.3f of full level (16 stretch offsets)", worstBurst))
+// Exercise the actual stock instrument host entry with the user's Loop and pitch
+// controls at several rates/buffer sizes. A constant stereo source makes any
+// premature retirement visible even when the short loop repeats rapidly.
+func heldLoop(rate: Double, block: Int, loop: QSLoopMode, reverse: Bool, short: Bool) -> Bool {
+    let n = 128
+    let left = UnsafeMutablePointer<Float>.allocate(capacity: n)
+    let right = UnsafeMutablePointer<Float>.allocate(capacity: n)
+    left.initialize(repeating: 0.5, count: n); right.initialize(repeating: -0.25, count: n)
+    let clip = ClipBuffer(frames: n, left: left, right: right)
+    var p = QSPatch()
+    p.loop = loop; p.reverse = reverse
+    p.ampEnv.attack = 0; p.ampEnv.sustain = 1
+    p.lfo1.on = false; p.lfo2.on = false
+    if short {
+        p.loopStart = 31.0 / Double(n); p.loopEnd = 33.0 / Double(n)
+        p.coarse = 24 // the played note adds another octave, skipping several loop lengths
+    }
+    p.sanitize()
+    let note = p.rootKey + (short ? 12 : 0)
+    let q = QuickSamplerEngine()
+    q.prepare(sampleRate: rate, maximumFrames: block, clock: HostClockBox())
+    q.publish(QSParams(p, frames: n), runtime: QSRuntime(buffer: clip, sliceFrames: [0]))
+    let l = UnsafeMutablePointer<Float>.allocate(capacity: block)
+    let r = UnsafeMutablePointer<Float>.allocate(capacity: block)
+    defer { l.deallocate(); r.deallocate() }
+    let noteOn = AUv3Unit.MIDIEventBytes(sampleOffset: 0, length: 3, b0: 0x90, b1: UInt8(note), b2: 127)
+    var event = noteOn
+    var count = 1
+    var done = 0
+    while done < 1024 {
+        let frames = min(block, 1024 - done)
+        withUnsafePointer(to: &event) {
+            q.render(StereoBlock(left: l, right: r, frames: frames), midi: $0, midiCount: count)
+        }
+        count = 0
+        for i in 0..<frames {
+            guard l[i].isFinite, r[i].isFinite, l[i] > 0.001, abs(r[i] + l[i] * 0.5) < 0.000001 else { return false }
+        }
+        let active = note < 64 ? q.activeLow : q.activeHigh
+        guard active & (UInt64(1) << UInt64(note % 64)) != 0 else { return false }
+        done += frames
+    }
+    return true
+}
+var loopTotal = 0, loopFailures = 0
+for fs in [44_100.0, 48_000, 96_000, 192_000] {
+    for block in [1, 17, 64, 256] {
+        for loop in [QSLoopMode.forward, .alternate] {
+            for reverse in [false, true] {
+                for short in [false, true] {
+                    loopTotal += 1
+                    if !heldLoop(rate: fs, block: block, loop: loop, reverse: reverse, short: short) {
+                        loopFailures += 1
+                        print("FAIL HELD LOOP: \(fs) Hz / \(block) / \(loop) / reverse \(reverse) / short \(short)")
+                    }
+                }
+            }
+        }
+    }
+}
+failures += loopFailures
+print("QS HELD LOOP: \(loopTotal - loopFailures)/\(loopTotal) host cases passed")
 print(failures == 0 ? "R QS VOICES: pass" : "R QS VOICES: \(failures) FAILED (the voices' sound changed)")
 exit(failures == 0 ? 0 : 1)
