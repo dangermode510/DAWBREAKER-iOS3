@@ -212,7 +212,13 @@ enum Halo {
     }
 }
 
-final class HaloDSP: KitEffectDSP, KitClockedEffect {
+final class HaloDSP: KitEffectDSP, KitClockedEffect, KitSidechainDSP {
+    // Borrowed exactly for the coming slice; the renderer owns the storage.
+    private var keyL: UnsafePointer<Float>?, keyR: UnsafePointer<Float>?
+    private var keyFrames = 0
+    func setSidechain(left: UnsafePointer<Float>?, right: UnsafePointer<Float>?, frames: Int) {
+        keyL = left; keyR = right; keyFrames = max(0, frames)
+    }
     var transportClock: HostClockBox?
     var silentTailSeconds: Double { tailSeconds }
     private var tailSeconds: Double = ReverbTiming.maxSeconds + 1.5 + 0.1
@@ -284,6 +290,7 @@ final class HaloDSP: KitEffectDSP, KitClockedEffect {
         for i in 0..<HaloDSP.lines { lp[i].reset(); hp[i].reset(); state[i] = 0 }
         h.outLow.reset(); h.outHigh.reset()
         h.attackEnv = 0; h.duckEnvelope = 0
+        setSidechain(left: nil, right: nil, frames: 0)
         for i in 0..<HaloDSP.lines { lineLen[i] = lineAim[i] }
         for i in 0..<4 { diffLen[i] = diffAim[i] }
         h.preNow = -1; h.preNext = -1; h.preFade = 1
@@ -316,6 +323,7 @@ final class HaloDSP: KitEffectDSP, KitClockedEffect {
     }
 
     func process(_ block: StereoBlock, _ v: KitValues) {
+        defer { setSidechain(left: nil, right: nil, frames: 0) }
         configure(v)
         let sr = Float(rate)
         h.sampleRate = sr
@@ -341,7 +349,11 @@ final class HaloDSP: KitEffectDSP, KitClockedEffect {
         tailSeconds = h.freeze ? 3600 : max(ReverbTiming.maxSeconds + 1.6, Double(currentDecay) * max(1, v[Halo.lowMult], v[Halo.highMult]) + Double(h.preAim / sr) + 0.1)
         h.dark = v.int(Halo.room) == 7     // DARK: extra dulling in the loop
         guard h.pre.buffer != nil else { return }      // not prepared yet
-        daw_halo_run(&h, block.left, block.right, block.frames)
+        if keyL != nil || keyR != nil {
+            daw_halo_run_keyed(&h, block.left, block.right, block.frames, keyL, keyR, keyFrames)
+        } else {
+            daw_halo_run(&h, block.left, block.right, block.frames)
+        }
     }
 
     var readout: Float { currentDecay }
