@@ -1,0 +1,39 @@
+name: Approved workflow and appearance regression
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'DAWBREAKER.swiftpm/UI/NewTrackPanel.swift'
+      - 'DAWBREAKER.swiftpm/Model/Session+BeatSequencer.swift'
+      - 'DAWBREAKER.swiftpm/Stock/BreakBoss/**'
+      - 'tools/newtrackpresentation/**'
+      - 'tools/crayonaccess/**'
+      - '.github/workflows/approved-workflow-gap-regression.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  workflow:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: git rev-parse HEAD 'HEAD^{tree}' && swiftc --version
+      - run: sh tools/newtrackpresentation/check.sh
+      - run: sh tools/newtrack/check.sh
+      - run: sh tools/beatseq/check.sh
+      - run: sh tools/stepinput/check.sh
+      - run: sh tools/theme/check.sh
+      - run: bash tools/crayonaccess/check.sh
+      - run: sh tools/uicalls/check.sh
+      - run: swiftc -frontend -parse DAWBREAKER.swiftpm/Model/{Session+BeatSequencer,Session,Regions}.swift DAWBREAKER.swiftpm/UI/{RootView,AltShell,NewTrackPanel}.swift DAWBREAKER.swiftpm/Editors/BeatSequencerView.swift DAWBREAKER.swiftpm/Tests/BeatSequencerSelfTest.swift
+  manual:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: sh tools/manual/check.sh
