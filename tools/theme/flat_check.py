@@ -69,9 +69,9 @@ check('shape.fill(palette.popover.opacity(cover))' in palette, 'modal uses teste
 check('shape.strokeBorder' in palette, 'modal retains visible edge')
 check('if p.strongEdges {' in spatial, 'separate strong contrast rim')
 # Shared material wiring: overlapping windows use one live compositor sample; fixed sibling
-# panes do not sample the arrangement (it is not underneath those panes).
+# panes tint one bounded blurred arrangement backing (never a duplicate interactive view).
 for file in ('RootView.swift','FaderDock.swift','EffectBrowserView.swift','QuickTrackView.swift','TrackInspectorPanel.swift'):
-    check('MenuGlass(blursBackdrop: false)' in source(file), file + ': fixed dock paint only')
+    check('MenuGlass(blursBackdrop: false)' in source(file), file + ': fixed dock uses shared passive backing without another material sample')
 for file in ('SettingsWindow.swift','UserManualReader.swift','NewTrackPanel.swift'):
     check('.background(MenuGlass())' in source(file), file + ': overlapping window shared material')
 for file in ('DAWMenu.swift','HelpTip.swift','NewTapeWindow.swift','InstaMasterWindow.swift'):
@@ -82,6 +82,18 @@ for file in ('AudioTrackInputMenu.swift','TrackFocusViews.swift','QuickTrackView
 check('background && !(smokedPopover && p.spatial)' in palette, 'only shell popovers bypass the Spatial canvas')
 check('SmokedGlassSurface(shape: shape, palette: paletteWatch, cover: SpatialLook.windowOpacity(paletteWatch))' in spatial, 'floating windows (including Play Surface) own one material')
 check('TimelineView' not in spatial and 'CADisplayLink' not in spatial, 'no material frame timer')
+backdrop = section(spatial, 'struct DockArrangementBackdrop: View', '// MARK: - Floating windows')
+root = source('RootView.swift')
+for code in ('Canvas { context, size in', 'blurred.addFilter(.blur(radius: blurRadius))', 'for region in track.regions',
+             'map.x(region.startBeats)', 'map.width(region.lengthBeats)', '.intersection(bleed)',
+             'visibleClips < 512', '.allowsHitTesting(false)', '.accessibilityHidden(true)'):
+    check(code in backdrop, 'passive real arrangement backdrop: ' + code)
+for code in ('paletteWatch.spatial && !paletteWatch.solidGlass', 'tracks: session.project.arrangeTracks',
+             'DockArrangementBackdrop(scroll: session.arrangeScroll', '.background { if frostDocks { ShellBackdrop() } }'):
+    check(code in root, 'backdrop wired only behind Spatial docks; real editing area crisp: ' + code)
+check('TracksAreaView()' not in backdrop and 'RegionView(' not in backdrop, 'no duplicate interactive tracks, waveforms or gestures')
+check('p.spatial && !p.solidGlass && !p.isLight ? PaletteRGB(hex: 0x000000)' in spatial, 'neutral dark smoke pigment')
+
 
 
 # A compact parser for the deliberately literal PaletteRGB role table.
@@ -103,16 +115,17 @@ def contrast(a,b):
 def roles(line):
     return {k: rgb(v) for k,v in re.findall(r'(\w+RGB):\s*\.init\(hex:\s*(0x[\dA-Fa-f]+)\)', line)}
 
-def opacity(name, id, light):
+def opacity(name, id, tone):
+    light = tone != "dark"
     # Each getter's exact Swift table. Translate its ternaries directly to test values,
     # guarded against source changes so a future different cover isn't silently ignored.
-    body = section(spatial, 'static func '+name+'(', '\n    }') if name == 'paneOpacity' else spatial.split('static func '+name+'(',1)[1].split('\n',1)[0]
+    body = section(spatial, 'static func '+name+'(', '\n    }') if name in ('paneOpacity','windowOpacity','contextMenuOpacity') else spatial.split('static func '+name+'(',1)[1].split('\n',1)[0]
     check('p.solidGlass ? 1 :' in body, f'{name}: accessibility solid fallback')
     tables = {
         'paneOpacity': ('p.id == .graphite ? 0.76 : 0.60', .60 if light or id != 'graphite' else .76),
-        'windowOpacity': ('p.isLight ? 0.84 : p.id == .graphite ? 0.95 : 0.87', .84 if light else .95 if id == 'graphite' else .87),
+        'windowOpacity': ('p.isLight ? (p.tone == .white ? 0.84 : 0.78) : 0.73', .84 if tone == 'white' else .78 if tone == 'grey' else .73),
         'plateOpacity': ('p.isLight ? 0.30 : p.id == .graphite ? 0.48 : 0.42', .30 if light else .48 if id == 'graphite' else .42),
-        'contextMenuOpacity': ('p.isLight ? 0.84 : p.id == .graphite ? 0.95 : 0.90', .84 if light else .95 if id == 'graphite' else .90)
+        'contextMenuOpacity': ('p.isLight ? 0.84 : 0.78', .84 if light else .78)
     }
     rule, cover = tables[name]
     check(rule in body, f'{name}: contrast regression follows actual cover')
@@ -143,12 +156,19 @@ for id,base in baseRoles.items():
         name = f'{id}/{tone}'
         primary = p.get('textPrimaryRGB',darkPrimary)
         secondary = p.get('textSecondaryRGB',darkSecondary)
-        pane = opacity('paneOpacity',id,light)
-        window = opacity('windowOpacity',id,light)
-        plate = opacity('plateOpacity',id,light)
-        menu = opacity('contextMenuOpacity',id,light)
+        pane = opacity('paneOpacity',id,tone)
+        window = opacity('windowOpacity',id,tone)
+        plate = opacity('plateOpacity',id,tone)
+        menu = opacity('contextMenuOpacity',id,tone)
+        smoke = p['popoverRGB'] if light else black
+        # Actual tint-only separation (before the platform material), not a hypothetical alpha.
+        # Ensure the broad color patch can still affect the window instead of nearly opaque grey.
+        transmission = 1 - window
+        check(.15 <= transmission <= .28, name + ': window must transmit 15–28% before native frost')
+        check(max(abs(a-b) for a,b in zip(mix(black,smoke,window),mix(rgb('0x00A3FF'),smoke,window))) >= .15,
+              name + ': a saturated region changes the smoked body')
         for behind in (black, white, rgb('0xE0302A'), rgb('0x00FF00'), rgb('0x0000FF')):
-            win = mix(behind,p['popoverRGB'],window)
+            win = mix(behind,smoke,window)
             verify(primary,win,7,name,'bare smoked glass primary')
             verify(secondary,win,4.5,name,'bare smoked glass secondary')
             panel = mix(win,p['panelRGB'],pane)
@@ -157,7 +177,7 @@ for id,base in baseRoles.items():
             verify(secondary,panel,4.5,name,'panel secondary')
             verify(primary,key,4.5,name,'key')
             dim = mix(behind,black,.16 if light else .31)
-            modal = mix(dim,p['popoverRGB'],menu)
+            modal = mix(dim,smoke,menu)
             verify(primary,modal,7,name,'modal primary')
             verify(secondary,modal,4.5,name,'modal secondary')
         listBg = mix(p['canvasRGB'],p['panelRGB'],plate)
