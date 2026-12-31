@@ -183,6 +183,7 @@ let tempo=0,beat0=null;
 function sendChanges(){if(!F)return;syncWired();stSend();for(let j=0;j<F.P.length;j++){const n=F.n[j];if(n===sent[j])continue;sent[j]=n;const p=F.P[j];if(bound[p.l])post({t:'set',l:p.l,v:val(p,n)/(scale[p.l]||1)});else if(j===keyJ)post({t:'key',i:val(p,n)})}
   const w=F.wet;if(w!=null&&w!==sent.wet){sent.wet=w;post({t:'wet',v:w})}if(F.off!==sent.off){sent.off=F.off;post({t:'off',v:!!F.off})}}
 window.__dbf={
+ clearFrost(enabled){const next=!!enabled;if(next===!!window.__dbfClearFrost)return;window.__dbfClearFrost=next;if(F)F.stale=true;dirty=true},
  theme(enabled){
   const next=!!enabled;if(next===crayon)return;
   crayon=next;if(crayon){waxContext(cv);waxContext(ch)}

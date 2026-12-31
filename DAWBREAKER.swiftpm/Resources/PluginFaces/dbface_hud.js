@@ -84,6 +84,8 @@ function shadowCard(g,x,y,w,h,r,fill){const m=g.getTransform();
    two canvas blits through one tiny, reused surface (never full-canvas snapshots, reads,
    per-frame allocations, a new clock or a CSS filter over the controls). */
 const HUD_SMOKE={ink:31,cover:.90,edge:.22,lowW:64,lowH:32};
+const hudClearFrost=()=>!!window.__dbfClearFrost&&!hudSolid();
+const hudInkPlate=(g,x,y,w,h)=>{if(hudClearFrost())rr(g,x,y,w,h,5,"rgba(31,31,31,.88)")};
 const hudSolid=()=>!!(window.matchMedia&&(matchMedia('(prefers-reduced-transparency: reduce)').matches||matchMedia('(prefers-contrast: more)').matches));
 let hudFrost=null;
 function frostHUD(g,x,y,w,h){
@@ -104,7 +106,7 @@ function frostHUD(g,x,y,w,h){
 function hudGlass(g,x,y,w,h,F){
   const solid=hudSolid(),t=HUD_SMOKE.ink;
   if(!solid)frostHUD(g,x,y,w,h);
-  rr(g,x,y,w,h,14,`rgba(${t},${t},${t},${solid?1:HUD_SMOKE.cover})`);
+  rr(g,x,y,w,h,14,`rgba(${t},${t},${t},${solid?1:hudClearFrost()?.25:HUD_SMOKE.cover})`);
   g.beginPath();g.roundRect(x+.5,y+.5,w-1,h-1,14);g.strokeStyle=`rgba(255,255,255,${HUD_SMOKE.edge})`;g.lineWidth=1;g.stroke()
 }
 /* ---- a control's touch: rings and numbers drag up and down (the host's own knob drag, double tap
@@ -208,10 +210,11 @@ function hudPaint(g,F,sec,sp,kinds,cw,geo,mLay,tw){const st=F.hs,q=hudTV(st.aOpe
  const{cw:w,ch:h}=geo,mwAll=sp.more.length?mLay.w:0,x=geo.xc+(geo.xo-geo.xc)*m,W2=w+mwAll*m,H=h,y=geo.bottom-H;
  g.save();g.globalAlpha=q;g.translate(0,(1-q)*22);
  hudGlass(g,x,y,W2,H,F);
+ hudInkPlate(g,x+5,y+4,W2-10,HUD_HEAD-8);
  /* behind the wall: the extras ride the opening edge out from under the HUD's right side */
  if(m>.001){g.save();g.beginPath();g.rect(x+w,y,W2-w,H);g.clip();
   const mx=x+w-(1-m)*mwAll;g.globalAlpha=q*Math.min(1,m*1.6);
-  mLay.cells.forEach(c=>{const cx2=mx+c.dx,cy2=y+c.dy,p=F.P[c.q.j];hudHand(g,F,c.q.j,cx2,cy2,c.w,c.h);
+  mLay.cells.forEach(c=>{const cx2=mx+c.dx,cy2=y+c.dy,p=F.P[c.q.j];hudInkPlate(g,cx2+2,cy2+2,c.w-4,c.h-4);hudHand(g,F,c.q.j,cx2,cy2,c.w,c.h);
    if(p.k==='k')c.k==='c'?hudCompact(g,F,c.q,cx2,cy2,c.w,c.h):(c.k==='s'?hudSlider:c.k==='n'?hudNumber:hudRing)(g,F,c.q,cx2,cy2,c.w);
    else if(p.k==='t')hudPill(g,F,c.q,cx2,cy2,c.w,c.h);
    else if(c.menu==='v'){const chw=Math.min(c.w-16,hudChipW(F,c.q));T(g,hudCap(c.q.lab),cx2+c.w/2,cy2+12,12,DIM,'center',500);hudChip(g,F,c.q,cx2+(c.w-chw)/2,cy2+36,chw,HUD_CHIP)}
@@ -227,7 +230,7 @@ function hudPaint(g,F,sec,sp,kinds,cw,geo,mLay,tw){const st=F.hs,q=hudTV(st.aOpe
  if(sp.more.length){const bx1=x+W2-HUD_PAD-HUD_XW-4-HUD_MOREW,by=y+(HUD_HEAD-HUD_CHIP)/2,on=!!st.hudMore,d=on?-1:1;rr(g,bx1,by,HUD_MOREW,HUD_CHIP,7,on?A(F.a,.3):'rgba(255,255,255,.09)');pl(g,2,(_,i)=>[bx1+14+(i===1?4*d:0)+(on?4:0),by+HUD_CHIP/2-5+i*5],INK,1.7);T(g,'More',bx1+28,by+HUD_CHIP/2+.5,13,INK,'left',600)}
  const xx=x+W2-HUD_PAD-HUD_XW/2,xy=y+HUD_HEAD/2+1;rr(g,xx-HUD_XW/2,y+(HUD_HEAD-HUD_CHIP)/2,HUD_XW,HUD_CHIP,7,'rgba(255,255,255,.06)');sg(g,xx-5.5,xy-5.5,xx+5.5,xy+5.5,DIM,1.7);sg(g,xx-5.5,xy+5.5,xx+5.5,xy-5.5,DIM,1.7);
  sg(g,x+HUD_PAD,y+HUD_HEAD,x+W2-HUD_PAD,y+HUD_HEAD,'rgba(255,255,255,.1)',1);
- const strip=sec.strip,stripW=strip?strip.w:0;let cx=x+(w-cw.reduce((s,v)=>s+v,0)-stripW)/2;sp.show.forEach((q,i)=>{const k=kinds[i];hudHand(g,F,q.j,cx,y+HUD_HEAD,cw[i],HUD_CTL);(k==='s'?hudSlider:k==='n'?hudNumber:hudRing)(g,F,q,cx,y+HUD_HEAD,cw[i]);if(i&&k==='s'||i&&kinds[i-1]==='s')sg(g,cx,y+HUD_HEAD+14,cx,y+HUD_HEAD+HUD_CTL-10,'rgba(255,255,255,.08)',1);cx+=cw[i]});
+ const strip=sec.strip,stripW=strip?strip.w:0;let cx=x+(w-cw.reduce((s,v)=>s+v,0)-stripW)/2;sp.show.forEach((q,i)=>{const k=kinds[i];hudInkPlate(g,cx+2,y+HUD_HEAD+3,cw[i]-4,HUD_CTL-6);hudHand(g,F,q.j,cx,y+HUD_HEAD,cw[i],HUD_CTL);(k==='s'?hudSlider:k==='n'?hudNumber:hudRing)(g,F,q,cx,y+HUD_HEAD,cw[i]);if(i&&k==='s'||i&&kinds[i-1]==='s')sg(g,cx,y+HUD_HEAD+14,cx,y+HUD_HEAD+HUD_CTL-10,'rgba(255,255,255,.08)',1);cx+=cw[i]});
  if(strip){if(sp.show.length)sg(g,cx,y+HUD_HEAD+14,cx,y+HUD_HEAD+HUD_CTL-10,'rgba(255,255,255,.08)',1);strip.draw(g,F,cx,y+HUD_HEAD,stripW,HUD_CTL)}
  sp.toggles.forEach((q,i)=>{const px=x+HUD_PAD+i*(tw+6),py=y+h-HUD_PAD-HUD_FOOT;hudPill(g,F,q,px,py,tw,HUD_FOOT);hudHand(g,F,q.j,px-2,py-2,tw+4,HUD_FOOT+4)});
  g.restore()}
