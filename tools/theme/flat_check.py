@@ -92,7 +92,9 @@ for code in ('paletteWatch.spatial && !paletteWatch.solidGlass', 'tracks: sessio
              'DockArrangementBackdrop(scroll: session.arrangeScroll', '.background { if frostDocks { ShellBackdrop() } }'):
     check(code in root, 'backdrop wired only behind Spatial docks; real editing area crisp: ' + code)
 check('TracksAreaView()' not in backdrop and 'RegionView(' not in backdrop, 'no duplicate interactive tracks, waveforms or gestures')
-check('p.spatial && !p.solidGlass && !p.isLight ? PaletteRGB(hex: 0x000000)' in spatial, 'neutral dark smoke pigment')
+smoke_hex = re.search(r'p\.spatial && !p\.solidGlass && !p\.isLight \? PaletteRGB\(hex: (0x[\dA-Fa-f]+)\)', spatial).group(1)
+check('ColorPalette.spatialPalette(id, tone: tone)' in palette and 'p.textSecondaryRGB = spatialDarkSecondaryRGB' in palette, 'live Spatial ink and self-test use the same recipe')
+check('paletteWatch.spatial && !paletteWatch.solidGlass' in source('SettingsWindow.swift') and '? 0.18 : paletteWatch.isLight' in source('SettingsWindow.swift'), 'Settings does not bury the frost behind a heavy black scrim')
 
 
 
@@ -123,9 +125,9 @@ def opacity(name, id, tone):
     check('p.solidGlass ? 1 :' in body, f'{name}: accessibility solid fallback')
     tables = {
         'paneOpacity': ('p.id == .graphite ? 0.76 : 0.60', .60 if light or id != 'graphite' else .76),
-        'windowOpacity': ('p.isLight ? (p.tone == .white ? 0.84 : 0.78) : 0.73', .84 if tone == 'white' else .78 if tone == 'grey' else .73),
+        'windowOpacity': ('p.isLight ? (p.tone == .white ? 0.84 : 0.78) : 0.85', .84 if tone == 'white' else .78 if tone == 'grey' else .85),
         'plateOpacity': ('p.isLight ? 0.30 : p.id == .graphite ? 0.48 : 0.42', .30 if light else .48 if id == 'graphite' else .42),
-        'contextMenuOpacity': ('p.isLight ? 0.84 : 0.78', .84 if light else .78)
+        'contextMenuOpacity': ('p.isLight ? 0.84 : 0.85', .84 if light else .85)
     }
     rule, cover = tables[name]
     check(rule in body, f'{name}: contrast regression follows actual cover')
@@ -140,7 +142,7 @@ light = section(palette, 'static func make(_ id: PaletteID, tone:', 'static func
 lightRoles = {t: roles(section(light, 'case .'+t+':','case .grey:') if t == 'white' else light.split('case .grey:',1)[1])
               for t in ('white','grey')}
 darkPrimary = rgb(re.search(r'darkTextPrimaryRGB = PaletteRGB\(hex: (0x[\dA-Fa-f]+)',palette).group(1))
-darkSecondary = rgb(re.search(r'darkTextSecondaryRGB = PaletteRGB\(hex: (0x[\dA-Fa-f]+)',palette).group(1))
+darkSecondary = rgb(re.search(r'spatialDarkSecondaryRGB = PaletteRGB\(hex: (0x[\dA-Fa-f]+)',palette).group(1))
 black,white = rgb('0x000000'),rgb('0xFFFFFF')
 minima = {'bare smoked glass primary': 100, 'bare smoked glass secondary': 100, 'key': 100, 'panel primary': 100, 'panel secondary': 100, 'list primary': 100, 'list secondary': 100, 'modal primary': 100, 'modal secondary': 100}
 
@@ -160,7 +162,10 @@ for id,base in baseRoles.items():
         window = opacity('windowOpacity',id,tone)
         plate = opacity('plateOpacity',id,tone)
         menu = opacity('contextMenuOpacity',id,tone)
-        smoke = p['popoverRGB'] if light else black
+        smoke = p['popoverRGB'] if light else rgb(smoke_hex)
+        if not light:
+            floor = mix(black, smoke, window)
+            check(min(floor) >= 44/255 and max(floor)-min(floor) <= 1/255, name + ': empty dock stays neutral grey, not black')
         # Actual tint-only separation (before the platform material), not a hypothetical alpha.
         # Ensure the broad color patch can still affect the window instead of nearly opaque grey.
         transmission = 1 - window
@@ -180,6 +185,9 @@ for id,base in baseRoles.items():
             modal = mix(dim,smoke,menu)
             verify(primary,modal,7,name,'modal primary')
             verify(secondary,modal,4.5,name,'modal secondary')
+            settings = mix(mix(behind,black,.18),smoke,window)
+            verify(primary,settings,7,name,'bare smoked glass primary')
+            verify(secondary,settings,4.5,name,'bare smoked glass secondary')
         listBg = mix(p['canvasRGB'],p['panelRGB'],plate)
         verify(primary,listBg,7,name,'list primary')
         verify(secondary,listBg,4.5,name,'list secondary')
