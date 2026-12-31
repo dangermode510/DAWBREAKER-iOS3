@@ -28,7 +28,7 @@ jobs:
         with:
           persist-credentials: false
       - run: git rev-parse HEAD 'HEAD^{tree}' && swiftc --version
-      - run: sh tools/crayonaccess/check.sh
+      - run: bash tools/crayonaccess/check.sh
       - run: sh tools/theme/check.sh
       - run: sh tools/librarylayout/check.sh
       - run: sh tools/projectsflat/check.sh
