@@ -81,6 +81,21 @@ enum SampleLink {
         return id
     }
 
+    /// User-initiated official playback only. Normalize a recognized video page to its
+    /// HTTPS watch URL, dropping tracking, redirects, credentials and arbitrary parameters.
+    /// This URL is never passed to the sample downloader or to an audio decoder.
+    static func playbackPreview(_ url: URL) -> URL? {
+        guard url.port == nil || (url.scheme?.lowercased() == "https" && url.port == 443)
+                || (url.scheme?.lowercased() == "http" && url.port == 80),
+              let id = videoID(url) else { return nil }
+        var page = URLComponents()
+        page.scheme = "https"
+        page.host = "www.youtube.com" // names-check: official provider playback destination
+        page.path = "/watch"
+        page.queryItems = [URLQueryItem(name: "v", value: id)]
+        return page.url
+    }
+
     /// A playback page or provider streaming host is not a direct downloadable original.
     static func playbackProvider(_ url: URL) -> Bool {
         guard let host = url.host.map(normalizedHost) else { return false }
