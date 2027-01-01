@@ -1,0 +1,31 @@
+name: TAPE CASSETTE aliasing regression
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'DAWBREAKER.swiftpm/Native/Saturation.cpp'
+      - 'DAWBREAKER.swiftpm/Native/DAWNative.h'
+      - 'DAWBREAKER.swiftpm/Native/Oversampler2x*'
+      - 'DAWBREAKER.swiftpm/Catalog/Modules/FXDrive.swift'
+      - 'DAWBREAKER.swiftpm/Catalog/Modules/FXKit.swift'
+      - 'tools/tapeaa/**'
+      - 'tools/tapebypass/**'
+      - '.github/workflows/tape-aliasing-regression.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tape-fold-screen:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: |
+          python3 -m venv "$RUNNER_TEMP/tape-python"
+          "$RUNNER_TEMP/tape-python/bin/python" -m pip install numpy==2.3.5 scipy==1.17.0
+      - run: TAPE_TEST_BINARY="$RUNNER_TEMP/tapeaa" sh tools/tapeaa/check.sh
+      - run: '"$RUNNER_TEMP/tape-python/bin/python" tools/tapeaa/dry_rate_probe.py "$RUNNER_TEMP/tapeaa"'
+      - run: sh tools/vocalchains/build.sh "$RUNNER_TEMP/tape-workers"
+      - run: '"$RUNNER_TEMP/tape-python/bin/python" tools/tapeaa/fixture_probe.py "$RUNNER_TEMP/tapeaa" --halo-worker "$RUNNER_TEMP/tape-workers/stock/check"'
