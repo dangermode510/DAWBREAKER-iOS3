@@ -30,6 +30,14 @@ struct ModuleTelemetry {
     var peakLeft: Float = 0, peakRight: Float = 0, gainReductionDecibels: Float = 0, readout: Float = 0
 }
 enum SelfTest {}
+// UI observation is not needed to exercise the actual model's edits on Linux.
+protocol ObservableObject: AnyObject {}
+@propertyWrapper struct Published<Value> {
+    var wrappedValue: Value
+    init(wrappedValue: Value) { self.wrappedValue = wrappedValue }
+    init() where Value: ExpressibleByNilLiteral { wrappedValue = nil }
+}
+enum StockEditPhase { case began, changed, ended, discrete }
 SWIFT
 # Compile the actual analyzer FFT and calibrated spectrum mapping without UIKit.
 {
@@ -41,6 +49,8 @@ SWIFT
 } > "$work/analyzer.swift"
 # Compile the real face parameter map without importing the platform-only SwiftUI model.
 { echo 'import Foundation'; sed -n '/^enum PrismFaceSpecs {/,$p' "$app/Stock/PrismEQStock.swift"; } > "$work/face-specs.swift"
+# Lift the production add-band model too (only its SwiftUI observation wrapper is stubbed).
+{ echo 'import Foundation'; sed -n '/^enum PrismTool:/,/^\/\/\/ Every PRISM EQ that is alive/p' "$app/Stock/PrismEQStock.swift" | sed '$d'; } > "$work/face-model.swift"
 cat > "$work/main.swift" <<'SWIFT'
 import Foundation
 var passed = 0, failed: [String] = []
@@ -102,6 +112,48 @@ do {
     expect(restored.analyzerRange == 1 && restored.displayRange == 36,
            "PRISM old project without analyzer range uses -90 dBFS without discarding its existing EQ zoom")
 } catch { expect(false, "PRISM legacy display range migration: \(error)") }
+// Actual new-band model shared by the native graph and Instances Add button.
+do {
+    let model = PrismEQModel()
+    var published: PrismPatch?
+    var edits: [String] = []
+    model.publish = { p, _ in published = p }
+    model.onEdit = { _, _, label, _ in edits.append(label) }
+    let cases: [(Double, PrismShape)] = [(20, .lowCut), (60, .lowShelf), (1000, .bell), (12_000, .highShelf), (20_000, .highCut)]
+    for (i, item) in cases.enumerated() {
+        let slot = model.addBand(frequency: item.0, gain: 4)
+        expect(slot == i && model.selected == i && model.patch.bands[i].shape == item.1 && model.patch.bands[i].q == 0.75 &&
+               published?.bands[i].q == 0.75 && edits.last == "Add EQ band",
+               "PRISM actual Add: Q 0.75 reaches DSP/project edit for every shape")
+    }
+    model.setBand(0, "Q") { $0.q = 2.5 }
+    _ = model.addBand(frequency: 2000, gain: -3)
+    expect(model.patch.bands[0].q == 2.5, "PRISM actual Add: does not reset existing band")
+    model.setBand(1) { $0 = PrismBand() }
+    expect(model.addBand(frequency: 300, gain: 2) == 1 && model.patch.bands[1].q == 0.75,
+           "PRISM actual Add: deleted band slot is reused with Q 0.75")
+    if let restored = try? JSONDecoder().decode(PrismPatch.self, from: JSONEncoder().encode(model.patch)) {
+        expect(restored == model.patch, "PRISM actual Add: all new and customized Q values survive project patch decoding")
+    } else { expect(false, "PRISM actual Add: patch round trip failed") }
+    let legacy = try? JSONDecoder().decode(PrismBand.self, from: Data("{\"used\":true}".utf8))
+    expect(legacy?.q == 0.707, "PRISM actual Add: historical missing-Q fallback unchanged")
+}
+// Activating an unused band through the face-only IN USE field is another creation path.
+do {
+    var p = PrismPatch()
+    expect(p.bands[0].q == 0.707, "PRISM: inactive slot and legacy default are unchanged")
+    PrismFaceSpecs.set("prismeq.1.used", 1, in: &p)
+    expect(p.bands[0].used && p.bands[0].q == 0.75, "PRISM: activating a band defaults Q to 0.75")
+    PrismFaceSpecs.set("prismeq.1.q", 2.5, in: &p)
+    PrismFaceSpecs.set("prismeq.1.used", 1, in: &p)
+    expect(p.bands[0].q == 2.5, "PRISM: reactivating an active band never resets its custom Q")
+    PrismFaceSpecs.set("prismeq.1.used", 0, in: &p)
+    PrismFaceSpecs.set("prismeq.1.used", 1, in: &p)
+    expect(p.bands[0].q == 0.75, "PRISM: deleting then adding again gets the new Q")
+    PrismFaceSpecs.set("prismeq.2.q", 3, in: &p)
+    PrismFaceSpecs.set("prismeq.2.used", 1, in: &p)
+    expect(p.bands[1].q == 3, "PRISM: explicitly configured inactive Q is preserved on activation")
+}
 // The contextual toggle is the existing real per-band resonance mode; no unrelated filter changes.
 let specID = "prismeq.2.spec", resonID = "prismeq.2.reson"
 PrismFaceSpecs.set("prismeq.2.used", 1, in: &patch)
@@ -208,7 +260,7 @@ if PrismBench.worst(bench) > 2 { failed.append("CPU: a PRISM EQ mode is over 2 %
 for f in failed { print("  FAIL " + f) }
 exit(failed.isEmpty ? 0 : 1)
 SWIFT
-"$swiftc" -O -swift-version 5 -module-name PrismCheck -o "$work/check" "$work/stubs.swift" "$work/main.swift" "$work/analyzer.swift" "$work/face-specs.swift" "$here/bench.swift" \
+"$swiftc" -O -swift-version 5 -module-name PrismCheck -o "$work/check" "$work/stubs.swift" "$work/main.swift" "$work/analyzer.swift" "$work/face-specs.swift" "$work/face-model.swift" "$here/bench.swift" \
     "$app/Catalog/ParameterMap.swift" "$app/Catalog/Modules/ParameterDisplay.swift" "$work/paramdisplay.swift" "$app/Engine/AudioProcessor.swift" "$app/Engine/PrismEQDSP.swift" \
     "$app/Engine/PrismLinearPhase.swift" "$app/Engine/PrismSpectral.swift" "$app/Engine/PrismTools.swift" "$app/Tests/PrismToolsSelfTest.swift" "$app/Engine/Sidechain.swift" "$app/Model/AudioTrackInput.swift" "$app/Tests/PrismLinearSelfTest.swift" "$app/Tests/PrismRangeSelfTest.swift" "$app/Tests/PrismProSelfTest.swift" \
     "$app/Model/DelayCompensation.swift" "$app/Tests/DelayCompensationSelfTest.swift"

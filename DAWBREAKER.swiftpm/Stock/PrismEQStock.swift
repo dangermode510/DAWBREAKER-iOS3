@@ -119,7 +119,7 @@ final class PrismEQModel: ObservableObject {
         b.frequency = frequency
         b.shape = Self.defaultShape(for: frequency)
         b.gain = b.shape.hasGain ? gain : 0
-        b.q = b.shape.hasGain && b.shape != .bell ? 0.707 : (b.shape.hasSlope ? 0.707 : 1.0)
+        b.q = PrismBand.newBandQ
         update(label: "Add EQ band") { $0.bands[i] = b }
         selected = i
         report?("BAND \(i + 1)", "\(b.shape.label) · \(Self.hz(b.frequency))")
@@ -418,7 +418,12 @@ enum PrismFaceSpecs {
         if let f = bandField(id) {
             let b = f.band
             switch f.word {
-            case "used": if on { p.bands[b].used = true } else { p.bands[b] = PrismBand() }
+            case "used":
+                if on {
+                    // Activate a fresh slot without resetting an active or explicitly set Q.
+                    if !p.bands[b].used && p.bands[b].q == PrismBand().q { p.bands[b].q = PrismBand.newBandQ }
+                    p.bands[b].used = true
+                } else { p.bands[b] = PrismBand() }
             case "spec":
                 p.bands[b].spectral = on
                 if on { p.bands[b].dynamic = true }

@@ -65,6 +65,8 @@ struct PrismBand: Codable, Equatable {
     static func slopeLabel(_ s: Int) -> String { s == brickwall ? "BRICKWALL" : "\(s) dB/oct" }
     static let minFrequency = 10.0, maxFrequency = 30_000.0
     static let minQ = 0.1, maxQ = 40.0
+    /// User-created bands start here; keep the legacy decoded / unused slot Q unchanged.
+    static let newBandQ = 0.75
     /// Band gain limit (±36 dB), matching the widest display range.
     static let maxGain = 36.0
     /// Dynamic RANGE limit (±30 dB).
