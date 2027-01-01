@@ -88,6 +88,8 @@ final class AudioEngine {
     private(set) var publishedChannels: [UUID: ChannelTelemetry] = [:]   // main-thread copy
     private(set) var publishedModules: [UUID: ModuleTelemetry] = [:]
     private(set) var publishedTransport = TransportTelemetry()
+    /// Main-thread identities of the graph the screen should display.
+    private(set) var telemetryIdentity = TelemetryIdentity()
     /// Main thread: lanes being written right now (TOUCH, LATCH, WRITE): left out of the plans
     /// so the control's own value sounds, not the lane under it.
     var suspendedAutomation: Set<AutomationPassKey> = []
@@ -100,6 +102,7 @@ final class AudioEngine {
     private var stagingModuleIDs: [UUID] = []
     private var stagingTransport = TransportTelemetry()
     private var stagingFresh = false
+    private var stagingGeneration = 0
 
     /// Fixed project/DSP clock. Hardware I/O rates are converted at the device boundaries.
     private(set) var sampleRate: Double = 48000 { didSet { MasterScope.shared.sampleRate = sampleRate } }
@@ -2384,11 +2387,20 @@ final class AudioEngine {
             pending = snap
             uiSnapshot = snap
         }
+        // Prune stale samples/CPU readings once at graph change, not in the audio callback or
+        // every display tick. In particular a deleted track's last loud reading cannot be fed
+        // to the screen as a fresh reading from the next project forever.
+        telemetryIdentity = TelemetryIdentity(generation: snap.generation, channels: channelIDs, modules: moduleIDs)
+        TelemetryIdentity.retain(&publishedChannels, ids: telemetryIdentity.channels)
+        TelemetryIdentity.retain(&publishedModules, ids: telemetryIdentity.modules)
+        TelemetryIdentity.retain(&dspTicksSinceRefresh, ids: telemetryIdentity.channels)
+        TelemetryIdentity.retain(&dspPeakSinceRefresh, ids: telemetryIdentity.channels)
         telemetryLock.withLock {
             stagingChannelIDs = channelIDs
             stagingModuleIDs = moduleIDs
             stagingChannels = Array(repeating: ChannelTelemetry(), count: channelIDs.count)
             stagingModules = Array(repeating: ModuleTelemetry(), count: moduleIDs.count)
+            stagingGeneration = snap.generation
             stagingFresh = false
         }
         dropUnits(keeping: liveInstances, project: project)
@@ -2404,7 +2416,7 @@ final class AudioEngine {
         var moduleIDs: [UUID] = []
         for e in snap.allEntries {
             channelIDs.append(e.node.id)
-            if e.instrument != nil { moduleIDs.append(instrumentIDs[e.node.id] ?? UUID()) }
+            if e.instrument != nil { moduleIDs.append(instrumentIDs[e.node.id] ?? Self.previewInstanceID(for: e.node.id)) }
             for s in e.slots {
                 guard let s else { continue }
                 moduleIDs.append(s.instanceID)
@@ -3576,6 +3588,9 @@ final class AudioEngine {
     /// but only if the UI is not reading right now.
     private func publishTelemetry(_ snap: GraphSnapshot) {
         guard telemetryLock.tryLock() else { return }
+        // A pending graph's staging indices can be installed just before/after the audio
+        // thread adopts it. Never write the previous graph into another graph's ID order.
+        guard stagingGeneration == snap.generation else { telemetryLock.unlock(); return }
         var ci = 0, mi = 0
         for e in snap.allEntries {
             let c = e.node
@@ -3679,8 +3694,7 @@ final class AudioEngine {
     @discardableResult
     func fetchTelemetry() -> Bool {
         telemetryLock.lock()
-        defer { telemetryLock.unlock() }
-        guard stagingFresh else { return false }
+        guard stagingFresh else { telemetryLock.unlock(); return false }
         for (i, id) in stagingChannelIDs.enumerated() where i < stagingChannels.count {
             publishedChannels[id] = stagingChannels[i]
             let staged = stagingChannels[i]
@@ -3696,6 +3710,8 @@ final class AudioEngine {
         }
         publishedTransport = stagingTransport
         stagingFresh = false
+        telemetryLock.unlock()
+        // The prefetcher's utility-queue lock must never lengthen the audio telemetry lock.
         prefetcher.follow(position: publishedTransport.positionFrames)
         return true
     }

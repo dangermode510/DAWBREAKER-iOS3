@@ -17,6 +17,7 @@ struct TrackLaneView: View {
     let onRename: (Region) -> Void
     @EnvironmentObject var session: Session
     @State private var pencilPreview: (Double, Double)? = nil
+    @GestureState private var rangeDragLive = false
     /// Pencil hover (trackpad, mouse, Pencil): the snapped bar where a tap would put a new
     /// one-bar region, drawn faint until the tap.
     @State private var pencilHover: Double? = nil
@@ -27,16 +28,19 @@ struct TrackLaneView: View {
     /// Drag on an empty part of the lane: Pointer draws the drag-select box (selects every
     /// region it touches, on any track); Pencil draws a new region as long as the drag;
     /// Marquee selects a time range (across the tracks the finger passes). The drag reads the
-    /// lanes' content space: x matches this lane's, y runs down across all the lanes. The box
-    /// and the Marquee scroll the lanes when the finger reaches an edge (RubberBandDrag).
+    /// stationary visible editing viewport, even when it moves across a page. The box and
+    /// Marquee scroll the lanes only when a real drag reaches an edge (RubberBandDrag).
     private var emptyLaneDrag: some Gesture {
         DragGesture(minimumDistance: 4, coordinateSpace: .named(RubberBandDrag.space))
+            .updating($rangeDragLive) { _, live, _ in live = true }
             .onChanged { g in
                 // Nothing pressed = a trackpad / mouse scroll reaching this drag: no box, no region.
                 guard PressDown.isDown || session.activeTool(.tracks) == .pointer else { return }
-                let a = beat(at: g.startLocation.x + backdropLeading), b = beat(at: g.location.x + backdropLeading)
+                let map = session.arrangeScroll.map
+                let a = max(0, map.beat(at: g.startLocation.x)), b = max(0, map.beat(at: g.location.x))
                 // Keep the admitted range drag even if Command is released before the pointer.
-                if session.laneSelect?.kind == .marquee {
+                if session.laneSelect?.kind == .marquee,
+                   session.laneSelect?.pressAt == PressDown.downAt, session.laneSelect?.lane == track.id {
                     RubberBandDrag.changed(g, session: session, kind: .marquee, lane: track.id)
                     return
                 }
@@ -44,6 +48,7 @@ struct TrackLaneView: View {
                 case .pointer:
                     RubberBandDrag.changed(g, session: session, kind: .box, lane: track.id)
                 case .pencil:
+                    guard RubberBandDrag.mayTap(session) else { pencilPreview = nil; return }
                     let s = session.snapBeat(min(a, b)), e = max(session.snapBeat(max(a, b)), s + session.arrangementSnapBeats)
                     pencilPreview = (s, e)
                 case .marquee:
@@ -53,9 +58,11 @@ struct TrackLaneView: View {
             }
             .onEnded { g in
                 if session.laneSelect?.kind == .marquee {
-                    RubberBandDrag.finishMarquee(session, lane: track.id, start: g.startLocation, at: g.location)
-                } else { RubberBandDrag.ended(session) }
-                if let p = pencilPreview { session.addEmptyRegion(trackID: track.id, startBeat: p.0, lengthBeats: p.1 - p.0) }
+                    RubberBandDrag.finishMarquee(session, lane: track.id, at: g.location)
+                } else { RubberBandDrag.ended(session, lane: track.id, at: g.location) }
+                if let p = pencilPreview, RubberBandDrag.mayTap(session) {
+                    session.addEmptyRegion(trackID: track.id, startBeat: p.0, lengthBeats: p.1 - p.0)
+                }
                 pencilPreview = nil
             }
     }
@@ -99,6 +106,9 @@ struct TrackLaneView: View {
             Rectangle().fill(session.isTrackSelected(track.id) ? Hardware.accent.opacity(0.08) : Color.clear)
                 .contentShape(Rectangle())
                 .gesture(emptyLaneDrag)
+                .onChange(of: rangeDragLive) { live in
+                    if !live { RubberBandDrag.cancelAbandoned(session, lane: track.id) }
+                }
                 // Where the pointer is, so the menu's Create … Region lands on the clicked bar.
                 .onContinuousHover { phase in
                     if case .active(let p) = phase { session.arrangeMenuBeat = beat(at: p.x) }
@@ -113,8 +123,8 @@ struct TrackLaneView: View {
                 }
                 .dawContextMenu { ArrangementMenu(trackID: track.id) }
                 .simultaneousGesture(SpatialTapGesture().onEnded { e in
+                    guard RubberBandDrag.mayTap(session) else { return }
                     if session.activeTool(.tracks) == .marquee {
-                        guard !session.touchScrollActive, !session.touchPinchActive, !PressDown.multiTouched else { return }
                         session.tapTracksMarquee(atBeat: beat(at: e.location.x))
                         return
                     }
@@ -231,49 +241,71 @@ struct StackLaneBand: View {
 /// / down, and the box or the Marquee keeps growing under a finger that holds still there
 /// (Model/EdgeScroll.swift, UI/EdgeScroller.swift).
 enum RubberBandDrag {
-    static let space = "tracksLanesContent"
+    static let space = "tracksLanesViewport"
 
-    /// A drag step on empty lane space (`g` in the lanes' content space). Two fingers, or a
-    /// trackpad / mouse scroll (nothing pressed), make it a scroll: no box, selection put back.
+    /// A scroll gesture can report a late SwiftUI tap after both fingers have lifted. Use
+    /// the physical press sequence's persistent multi-touch flag, not merely current fingers.
+    private static func singlePress(_ session: Session) -> Bool {
+        PressDown.pressedLately && !session.touchScrollActive && !session.touchPinchActive && !PressDown.rollWasMultiTouch
+    }
+
+    static func mayTap(_ session: Session) -> Bool {
+        // Once a press has become a box or marquee, its simultaneous tap must not select
+        // another clip or clear the selection when that same drag lifts.
+        guard singlePress(session), session.rubberBandPressAt != PressDown.downAt else { return false }
+        // Clear any abandoned previous press before applying the new tap, never afterwards.
+        if let old = session.laneSelect, old.pressAt != PressDown.downAt { interrupt(session) }
+        return true
+    }
+
+    /// A drag step on the stationary editing viewport (not moving page coordinates).
     static func changed(_ g: DragGesture.Value, session: Session, kind: LaneSelect.Kind, lane: UUID?) {
-        if session.rubberBandCancelled { return }
-        if session.touchScrollActive || session.touchPinchActive || PressDown.multiTouched || !PressDown.isDown {
-            cancel(session)
-            session.rubberBandCancelled = true
-            return
-        }
         follow(session, kind: kind, lane: lane, start: g.startLocation, at: g.location)
     }
 
-    /// The finger is at `at` (lanes' content space) in a drag-select that began at `start`.
+    /// A single pressed gesture owns the range. A second touch or trackpad scroll interrupts
+    /// it once; the next physical press starts fresh even if SwiftUI never delivered onEnded.
     static func follow(_ session: Session, kind: LaneSelect.Kind, lane: UUID?, start: CGPoint, at: CGPoint) {
+        guard PressDown.isDown else { return }
+        if session.rubberBandPressAt != PressDown.downAt {
+            interrupt(session)
+            session.rubberBandPressAt = PressDown.downAt
+            session.rubberBandCancelled = false
+        }
+        guard !session.rubberBandCancelled else { return }
+        guard singlePress(session) else { interrupt(session); return }
+
         let box = session.arrangeScroll
-        let finger = CGPoint(x: Double(at.x) - box.page.value.shiftX(beats: box.beats), y: Double(at.y) - box.y)
-        if var s = session.laneSelect, s.pressAt == PressDown.downAt {
-            s.finger = finger
+        if var s = session.laneSelect {
+            guard s.pressAt == PressDown.downAt, s.lane == lane, s.kind == kind else { return }
+            s.finger = at
             session.laneSelect = s
         } else {
+            box.preservesSelectionViewport = true
+            // Restore the exact primary and set even when a new box or marquee replaces them.
+            session.rubberBandRestore = (session.selectedRegionIDs, session.selectedRegionID)
             if kind == .marquee { session.beginTracksMarquee() }
             if kind == .box {
                 let current = session.selectedRegionIDs.isEmpty ? Set(session.selectedRegionID.map { [$0] } ?? []) : session.selectedRegionIDs
-                session.rubberBandBase = session.shiftHeld ? current : []
+                session.rubberBandBase = (session.shiftHeld || session.trackSelectMode) ? current : []
             }
-            session.laneSelect = LaneSelect(kind: kind, lane: lane,
-                                            startBeat: max(0, box.page.value.anchorBeat + Double(start.x) / box.pointsPerBeat),
-                                            startY: Double(start.y), finger: finger, pressAt: PressDown.downAt)
+            session.laneSelect = LaneSelect(kind: kind, lane: lane, start: start, finger: at,
+                                            beats: box.beats, y: box.y, pointsPerBeat: box.pointsPerBeat,
+                                            pressAt: PressDown.downAt)
         }
+        session.arrangeFollowPause.scrolled()
         apply(session)
         guard let s = session.laneSelect else { return }
-        EdgeScroller.shared.follow(finger: finger, heading: s.heading(beats: box.beats, y: box.y, pointsPerBeat: box.pointsPerBeat),
+        EdgeScroller.shared.follow(finger: s.finger, heading: s.heading,
                                    view: CGRect(x: 0, y: 0, width: box.lanesViewWidth, height: box.rowsViewHeight)) { dx, dy in
             scroll(session, dx: dx, dy: dy)
         }
     }
 
-    /// The edge scroll's step: the lanes move (rows never past the last track, time never before
-    /// bar 1) and the selection grows to the song point now under the finger.
+    /// The edge scroll's step: the lanes move only while this actual press owns the box.
     private static func scroll(_ session: Session, dx: Double, dy: Double) {
-        guard session.laneSelect != nil, !session.rubberBandCancelled else { EdgeScroller.shared.stop(); return }
+        guard let s = session.laneSelect, s.pressAt == PressDown.downAt, !session.rubberBandCancelled,
+              PressDown.isDown, singlePress(session) else { EdgeScroller.shared.stop(); interrupt(session); return }
         if dx != 0 { session.edgeScrollLanes(dx: dx) }
         if dy != 0 { session.scrollY = session.trackRows.clamped(session.scrollY + dy) }
         apply(session)
@@ -296,29 +328,57 @@ enum RubberBandDrag {
         }
     }
 
-    /// Two fingers took over: no box, the selection as it was (a Marquee just goes).
-    private static func cancel(_ session: Session) {
+    /// Cancel only a live range (not the next selection); restore its exact old selection.
+    /// A scrolling gesture may interrupt before SwiftUI sends any other drag callback.
+    static func interrupt(_ session: Session, onlyLane: UUID? = nil) {
+        guard let active = session.laneSelect, onlyLane == nil || active.lane == onlyLane else { return }
         EdgeScroller.shared.stop()
-        if let base = session.rubberBandBase { session.cancelRubberBand(restoring: base) }
-        if session.laneSelect?.kind == .marquee { session.tracksMarquee = nil }
+        if let old = session.rubberBandRestore { session.cancelRubberBand(restoring: old.ids, primary: old.primary) }
+        if active.kind == .marquee { session.tracksMarquee = nil }
         session.laneSelect = nil
-    }
-
-    /// Use the release location, even if the final move did not deliver onChanged.
-    static func finishMarquee(_ session: Session, lane: UUID, start: CGPoint, at: CGPoint) {
-        if !session.rubberBandCancelled && !session.touchScrollActive && !session.touchPinchActive && !PressDown.multiTouched,
-           session.laneSelect?.kind == .marquee {
-            follow(session, kind: .marquee, lane: lane, start: start, at: at)
-        } else { cancel(session) }
-        ended(session)
-    }
-
-    static func ended(_ session: Session) {
-        EdgeScroller.shared.stop()
-        session.laneSelect = nil
-        session.endRubberBand()
+        session.rubberBandRestore = nil
         session.rubberBandBase = nil
-        session.rubberBandCancelled = false
+        session.rubberBandCancelled = true
+    }
+
+    /// Use the release location, but never reopen a cancelled or different press.
+    static func finishMarquee(_ session: Session, lane: UUID, at: CGPoint) {
+        guard var active = session.laneSelect, active.kind == .marquee, active.lane == lane,
+              active.pressAt == PressDown.downAt else { return }
+        guard singlePress(session), !session.rubberBandCancelled else { interrupt(session, onlyLane: lane); return }
+        active.finger = at
+        session.laneSelect = active
+        apply(session)
+        ended(session, lane: lane)
+    }
+
+    /// GestureState also resets when UIKit cancels without onEnded. Let the normal end
+    /// commit first, using the existing clip-drag cancellation grace; a still-owned range
+    /// after that is abandoned, not a tap.
+    static func cancelAbandoned(_ session: Session, lane: UUID?) {
+        guard let active = session.laneSelect, active.lane == lane else { return }
+        let pressAt = active.pressAt
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            guard let live = session.laneSelect, live.pressAt == pressAt, live.lane == lane else { return }
+            interrupt(session)
+        }
+    }
+
+    static func ended(_ session: Session, lane: UUID?, at: CGPoint? = nil) {
+        guard var active = session.laneSelect, active.lane == lane, active.pressAt == PressDown.downAt else { return }
+        guard singlePress(session), !session.rubberBandCancelled else { interrupt(session); return }
+        if let at {
+            active.finger = at
+            session.laneSelect = active
+            apply(session)
+        }
+        EdgeScroller.shared.stop()
+        session.laneSelect = nil
+        session.arrangeFollowPause.scrolled()
+        session.endRubberBand()
+        session.rubberBandRestore = nil
+        session.rubberBandBase = nil
+        session.rubberBandCancelled = true // finished: late callbacks for this press cannot restart it
     }
 }
 

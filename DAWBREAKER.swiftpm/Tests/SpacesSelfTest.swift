@@ -66,6 +66,16 @@ enum SpacesSelfTest {
         let roundTrip = encoded.flatMap { try? JSONDecoder().decode(SpacesSettings.self, from: $0) }
         check(roundTrip == settings, "R SPACES: room and measured correction survive recall")
 
+        // Old enabled device-wide preferences are kept for compatibility but no longer color
+        // the physical output when the control-room entry points have been removed.
+        let retired = settings.retiredDeviceMonitorState
+        var expectedRetired = settings
+        expectedRetired.enabled = false
+        check(retired == expectedRetired && settings.enabled,
+              "R SPACES: retirement changes only the old device-wide monitor enable flag")
+        check(!AppSettings.shared.spaces.enabled && !SpacesPlan.make(retired, sampleRate: 48_000).enabled,
+              "R SPACES: a formerly enabled device monitor cannot color playback after retirement")
+
         // The master Audio FX owns its own state. A selected measurement must survive a project
         // round trip even when the current listening route is different from the saved route.
         let pluginModel = KitModel(KitEffects.spaces)
@@ -74,7 +84,7 @@ enum SpacesSelfTest {
         let loadedModel = KitModel(KitEffects.spaces)
         loadedModel.replace(KitState.decoded(pluginData))
         let recalledInsert = SpacesPluginState.settings(model: loadedModel)
-        check(recalledInsert.room == .club && recalledInsert.measurements == [measured] &&
+        check(recalledInsert.enabled && recalledInsert.room == .club && recalledInsert.measurements == [measured] &&
               recalledInsert.selectedMeasurementID == measured.id,
               "R SPACES INSERT: room and measured correction restore from the master Audio FX state")
         check(StockCatalog.descriptor(for: SpacesFX.typeID)?.kind == .audioEffect &&

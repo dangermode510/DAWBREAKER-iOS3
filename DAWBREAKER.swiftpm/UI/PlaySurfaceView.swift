@@ -142,6 +142,7 @@ struct PlaySurfaceView: View {
                 .neuKey(on: session.playSurfaceNitrous, fill: Hardware.control, onFill: Hardware.accent, corner: 5, depth: 2)
             }.buttonStyle(.plain).accessibilityLabel("Nitrous mode")
                 .accessibilityValue(session.playSurfaceNitrous ? "On" : "Off")
+                .helpTip("Nitrous mode")
             EngravedLabel(text: session.playSurfaceNitrous ? "CHORD PERFORMANCE" : "KEYBOARD", size: 10, color: Hardware.textSecondary)
             if let id = midiTrackID {
                 Text(session.live(id).name)
@@ -169,6 +170,7 @@ struct PlaySurfaceView: View {
                 EngravedLabel(text: "VEL", size: 9, color: Hardware.textSecondary)
                 Slider(value: Binding(get: { Double(session.noteVelocity) }, set: { session.noteVelocity = Int($0) }), in: 1...127)
                     .frame(width: 110).tint(Hardware.accent)
+                    .helpTip("Play velocity")
                 Text(MIDIValueDisplay.current.text(velocity)).font(.system(size: 11, design: .monospaced)).foregroundStyle(Hardware.textPrimary).lineLimit(1).frame(width: 44)
             }
         }

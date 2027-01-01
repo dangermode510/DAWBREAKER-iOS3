@@ -114,8 +114,8 @@ struct TrackInspectorPanel: View {
                 Text(session.inspectorPage == .region ? (inspectedRegionTarget.map { $0.region.name.isEmpty ? $0.track.name : $0.region.name } ?? "No region picked") : name)
                     .font(.system(size: 12)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
             }
+            .helpWindow("Inspector")
             Spacer()
-            HelpButton(window: "Inspector")
             Button(action: toggleInspectorPin) {
                 Image(systemName: inspectorPinned ? "pin.fill" : "pin")
                     .font(.system(size: 14))

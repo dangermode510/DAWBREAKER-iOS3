@@ -170,3 +170,85 @@ final class LibraryListingCache<Value> {
 
     func clear() { store.removeAll() }
 }
+
+
+/// A direct directory read, called only from a utility worker by the Sample Folder
+/// browser (the caller owns any security scope). Kept Foundation-only for fixture
+/// tests against real directories, including missing and empty folders.
+struct LibraryFolderEntries {
+    var folders: [URL] = []
+    var files: [URL] = []
+
+    static func read(_ url: URL, audioExtensions: Set<String>) throws -> LibraryFolderEntries {
+        let items = try FileManager.default.contentsOfDirectory(
+            at: url, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])
+        let sorted = items.sorted {
+            $0.lastPathComponent.localizedCaseInsensitiveCompare($1.lastPathComponent) == .orderedAscending
+        }
+        var result = LibraryFolderEntries()
+        for url in sorted {
+            let directory = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+            if directory {
+                result.folders.append(url)
+            } else if audioExtensions.contains(url.pathExtension.lowercased()) {
+                result.files.append(url)
+            }
+        }
+        return result
+    }
+}
+
+/// Main-thread scheduler for file-provider listings. Work itself runs on one utility
+/// queue. A newer requested tree replaces pending work; one uninterruptible Files
+/// provider call may finish, but can never publish into a changed/closed tree.
+struct LibraryListingPlan<Request, Value> {
+    struct Read {
+        let serial: UInt64
+        let generation: Int
+        let key: String
+        let request: Request
+    }
+
+    private var generation: Int?
+    private var serial: UInt64 = 0
+    private var wanted: [(key: String, request: Request)] = []
+    private var values: [String: Value] = [:]
+    private(set) var inFlight: Read?
+
+    func value(_ key: String, generation: Int) -> Value? {
+        self.generation == generation ? values[key] : nil
+    }
+
+    /// Called from view lifecycle events, not from body. Only the newest missing
+    /// open folders are wanted; duplicate IDs never start duplicate reads.
+    mutating func submit(_ missing: [(key: String, request: Request)], generation: Int) -> Read? {
+        if self.generation != generation {
+            self.generation = generation
+            values.removeAll()
+        }
+        var seen = Set<String>()
+        wanted = missing.filter { values[$0.key] == nil && seen.insert($0.key).inserted }
+        return next()
+    }
+
+    mutating func invalidate(_ key: String) { values[key] = nil }
+
+    /// Finish the matching read. Return true if its result now belongs to the
+    /// current tree; a closed folder or older refresh must not republish.
+    mutating func finish(_ read: Read, value: Value) -> Bool {
+        guard inFlight?.serial == read.serial else { return false }
+        inFlight = nil
+        guard generation == read.generation, wanted.contains(where: { $0.key == read.key }) else { return false }
+        values[read.key] = value
+        return true
+    }
+
+    mutating func next() -> Read? {
+        guard inFlight == nil, let generation,
+              let entry = wanted.first(where: { values[$0.key] == nil }) else { return nil }
+        serial &+= 1
+        let read = Read(serial: serial, generation: generation, key: entry.key, request: entry.request)
+        inFlight = read
+        return read
+    }
+}

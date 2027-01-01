@@ -6,7 +6,7 @@
 #   3. CPU: a 10,000-note clip read once, and 1,000 clips on screen redrawn from the cache;
 #   4. source rules: every clip's tag goes through one call (analysisLabel), MIDI clips read their
 #      key there, Step Sequencer lanes show none, the tag never touches the song's key, and audio
-#      Key Detect and Chord Assist score keys with the same profiles.
+#      Key Detect and MIDI clip analysis score keys with the same profiles.
 # Usage: tools/midikey/check.sh [path/to/swiftc]
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
@@ -19,7 +19,7 @@ ok() { pass=$((pass + 1)); }
 bad() { fail=$((fail + 1)); echo "  FAIL $1"; }
 
 # 1. Syntax
-for f in Model/MidiKeyDetect.swift Engine/ScaleDetect.swift Engine/AudioAnalysis.swift Model/ChordAssistTheory.swift \
+for f in Model/MidiKeyDetect.swift Engine/ScaleDetect.swift Engine/AudioAnalysis.swift Model/ChordTheory.swift \
          Model/ClipAnalysis.swift Model/Session.swift UI/TracksRegionView.swift UI/LibraryPages.swift \
          Tests/MidiKeySelfTest.swift Tests/AnalysisSelfTest.swift; do
   if "$swiftc" -parse "$app/$f" > "$work/parse.log" 2>&1; then ok; else bad "$f does not parse"; head -20 "$work/parse.log"; fi
@@ -78,8 +78,8 @@ if has Model/ClipAnalysis.swift 'project.isPadTrack(trackID) { return nil }'; th
 if has Model/ClipAnalysis.swift 'midiKeys.key(regionID: region.id'; then ok; else bad "MIDI keys come from the cache"; fi
 if grep -q 'p.key\|project.key\s*=' "$app/Model/MidiKeyDetect.swift"; then bad "a MIDI clip's key must never change the song's key"; else ok; fi
 if has UI/LibraryPages.swift 'MidiKeyDetect.key(parts:'; then ok; else bad "Library › MIDI Files rows show the file's key"; fi
-if has Engine/AudioAnalysis.swift 'KeyProfile.ranked(c)' && has Model/ChordAssistTheory.swift 'KeyProfile.correlation(' \
-   && ! grep -q '6.35, 2.23' "$app/Engine/AudioAnalysis.swift" "$app/Model/ChordAssistTheory.swift"; then ok; else bad "one set of key profiles (Engine/ScaleDetect.swift › KeyProfile)"; fi
+if has Engine/AudioAnalysis.swift 'KeyProfile.ranked(c)' && has Model/MidiKeyDetect.swift 'KeyProfile.ranked(' \
+   && ! grep -q '6.35, 2.23' "$app/Engine/AudioAnalysis.swift" "$app/Model/MidiKeyDetect.swift"; then ok; else bad "one set of key profiles (Engine/ScaleDetect.swift › KeyProfile)"; fi
 if has Tests/AnalysisSelfTest.swift 'midiKeyRegressions(check, session: s)'; then ok; else bad "the device self-test covers MIDI clip keys"; fi
 
 echo "midikey: $pass passed, $fail failed"

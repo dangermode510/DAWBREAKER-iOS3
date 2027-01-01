@@ -5,6 +5,7 @@ set -e
 here=$(cd "$(dirname "$0")" && pwd)
 app="$here/../../DAWBREAKER.swiftpm"
 swiftc=${1:-swiftc}
+python3 "$here/selection_source_check.py" "$app"
 work=$(mktemp -d)
 cat > "$work/main.swift" <<'SWIFT'
 import Foundation

@@ -37,7 +37,7 @@ struct MenuView: View {
             case .midi: return "pianokeys"
             case .files: return "folder"
             case .performance: return "square.grid.3x3"
-            case .help: return "questionmark.circle"
+            case .help: return "book"
             }
         }
     }

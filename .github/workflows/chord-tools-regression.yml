@@ -1,0 +1,33 @@
+name: Shared chord tools regression
+on:
+  pull_request:
+    paths:
+      - 'DAWBREAKER.swiftpm/Model/Chord*.swift'
+      - 'DAWBREAKER.swiftpm/Model/Session+Chord*.swift'
+      - 'DAWBREAKER.swiftpm/Model/Settings.swift'
+      - 'DAWBREAKER.swiftpm/Model/Session.swift'
+      - 'DAWBREAKER.swiftpm/Editors/RollNoteGrid.swift'
+      - 'DAWBREAKER.swiftpm/Editors/ChordAssistBubble.swift'
+      - 'DAWBREAKER.swiftpm/UI/SettingsWindow.swift'
+      - 'DAWBREAKER.swiftpm/UI/SettingsChordAssistPane.swift'
+      - 'DAWBREAKER.swiftpm/UI/PlaySurfaceView.swift'
+      - 'DAWBREAKER.swiftpm/Tests/Chord*.swift'
+      - 'tools/chordtheory/**'
+      - 'tools/chordtyping/**'
+      - 'tools/midikey/**'
+      - '.github/workflows/chord-tools-regression.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  chord-tools:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: swiftc --version
+      - run: sh tools/chordtheory/check.sh
+      - run: sh tools/chordtyping/check.sh
+      - run: sh tools/midikey/check.sh

@@ -54,6 +54,21 @@ enum TrackFocusSelfTest {
         t = TrackSelectToggle.tap(c, selected: [], focus: nil, order: order)
         check(t.selected == [c] && t.focus == c, "R TRACK FOCUS: with nothing selected the first tap selects and focuses")
 
+        func replacement(_ removed: Set<UUID>, hidden: Set<UUID> = []) -> UUID? {
+            TrackDeletionFocus.resolve(previous: order, removed: removed,
+                                       visible: Set(order).subtracting(removed).subtracting(hidden))
+        }
+        check(replacement([a]) == b, "R DELETE FOCUS: first track selects the following track")
+        check(replacement([b]) == c, "R DELETE FOCUS: middle track selects the following track")
+        check(replacement([d]) == c, "R DELETE FOCUS: bottom track selects the preceding track")
+        check(replacement([b, c]) == d, "R DELETE FOCUS: range selects below the entire group")
+        check(replacement([c, d]) == b, "R DELETE FOCUS: bottom range selects above the group")
+        check(replacement([a, c]) == d, "R DELETE FOCUS: disjoint group uses its bottommost row")
+        check(replacement([a, d]) == c, "R DELETE FOCUS: disjoint group at bottom uses nearest survivor")
+        check(replacement([a, b, c, d]) == nil, "R DELETE FOCUS: removing all tracks clears focus")
+        check(replacement([a], hidden: [b]) == c, "R DELETE FOCUS: skip a collapsed stack's hidden child")
+        check(replacement([]) == nil, "R DELETE FOCUS: no deleted tracks require no replacement")
+
         // Windows stacking up (TracksAreaFit): bars 73 pt (function buttons + ruler), a 106 pt
         // focused lane, 2 pt between rows.
         let bars = 73.0, lane = 106.0, gap = 2.0
@@ -298,5 +313,37 @@ enum TrackFocusSelfTest {
         } else {
             check(false, "R TRACK FOCUS: could not make the test stack")
         }
+
+        // Real Session edit paths, not just the ordering helper.
+        s.deleteTracks(s.project.tracks.map(\.id))
+        let da = s.addTrack(kind: .audio), db = s.addTrack(kind: .audio)
+        let dc = s.addTrack(kind: .audio), dd = s.addTrack(kind: .audio)
+        let de = s.addTrack(kind: .audio)
+        s.tapTrackHeader(db)
+        s.removeTrack(db)
+        check(s.selectedChannelID == dc && s.project.tracks.map(\.id) == [da, dc, dd, de],
+              "R DELETE FOCUS: middle deletion focuses the following ID without reordering survivors")
+        s.undo()
+        check(s.project.tracks.map(\.id) == [da, db, dc, dd, de], "R DELETE FOCUS: undo returns exact track identities")
+        s.tapTrackHeader(db)
+        s.redo()
+        check(s.selectedChannelID == dc, "R DELETE FOCUS: redo reconciles the focused track it removes")
+        s.removeTrack(da)
+        check(s.selectedChannelID == dc, "R DELETE FOCUS: deleting a different track preserves focus")
+        s.tapTrackHeader(dc)
+        s.shiftHeld = true
+        s.tapTrackHeader(dd)
+        s.shiftHeld = false
+        s.deleteTracks(s.selectedTrackList)
+        check(s.selectedChannelID == de && s.selectedTrackIDs.isEmpty &&
+              s.mixerLayout(.all).strips.first { $0.id == de }?.focused == true,
+              "R DELETE FOCUS: multi-track deletion focuses the next mixer strip too")
+        let last = s.addTrack(kind: .audio)
+        s.removeTrack(last)
+        check(s.selectedChannelID == de, "R DELETE FOCUS: deleting the last track selects the prior one")
+        s.removeTrack(de)
+        check(s.project.tracks.isEmpty && s.selectedChannelID == nil && s.selectedTrackIDs.isEmpty &&
+              s.trackSelectionAnchor == nil, "R DELETE FOCUS: deleting the only track leaves an empty project and no stale selection")
+
     }
 }

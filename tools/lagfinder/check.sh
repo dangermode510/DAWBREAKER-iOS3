@@ -64,6 +64,10 @@ check(!busyViews.redrawOffenders.contains { $0.0 == .playhead }, "playhead follo
 check(sample(busy: 0.2, playing: false, redraws: [.playhead: 30]).redrawOffenders.first?.0 == .playhead, "a playhead redrawing while stopped is")
 var metersHeavy = LagSample(); metersHeavy.seconds = 1; metersHeavy.busy = 0.8; metersHeavy.parts[LagPart.meters.rawValue] = 0.6
 check(LagReport(sample: metersHeavy).verdict.contains("Meters"), "a timed part over the views is named")
+var saveHeavy = LagSample(); saveHeavy.seconds = 1; saveHeavy.busy = 0.9
+saveHeavy.parts[LagPart.pluginState.rawValue] = 0.75
+check(LagReport(sample: saveHeavy).verdict.contains("Plug-in state (save)"), "plug-in state collection is separated from other drawing")
+
 check(sample(busy: 0.2, lowPower: true).verdict.contains("Low Power"), "Low Power Mode")
 check(sample(busy: 0.2, late: 30, ticks: 90).verdict.contains("bursts"), "late frames with a quiet main thread")
 check(sample(busy: 0.2).verdict.contains("graphics"), "main thread keeps up: the graphics")

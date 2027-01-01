@@ -960,9 +960,8 @@ final class ChannelNode {
                 if preL != 0 || preR != 0 { left.clear(frames); right.clear(frames) }
                 postFaderSilent = true
             } else {
-                VectorOps.scale(l, by: gL, count: frames)
-                VectorOps.scale(r, by: gR, count: frames)
-                let pkL = VectorOps.maxMagnitude(l, count: frames), pkR = VectorOps.maxMagnitude(r, count: frames)
+                let pkL = VectorOps.scaleAndPeak(l, by: gL, inputPeak: preL, count: frames)
+                let pkR = VectorOps.scaleAndPeak(r, by: gR, inputPeak: preR, count: frames)
                 if pkL > telemetry.peakLeft { telemetry.peakLeft = pkL }
                 if pkR > telemetry.peakRight { telemetry.peakRight = pkR }
                 let sl = VectorOps.sumOfSquares(l, count: frames), sr = VectorOps.sumOfSquares(r, count: frames)

@@ -35,13 +35,19 @@ final class SampleFolders: ObservableObject {
         let scope: Data
     }
     @Published private(set) var folders: [Folder] = []
+    @Published private(set) var resolvingFolders = true
+    // Bookmark resolution can call a Files provider too. Keep one request in flight,
+    // even when several notifications arrive in the middle of a refresh.
+    private static let rootsQueue = DispatchQueue(label: "dawbreaker.folder-bookmarks", qos: .utility)
+    private var rootsGeneration = 0
+    private var rootsInFlight = false
+    private var visible = false
     private let key = SampleFolders.storeKey
     static let storeKey = "DAWBREAKER.SampleFolders"
 
     private var changeWatch: NSObjectProtocol?
 
     init() {
-        reload()
         // A folder added elsewhere (Library › Loops / Samples IMPORT with Reference in Place).
         changeWatch = NotificationCenter.default.addObserver(forName: SampleFolders.changed, object: nil, queue: .main) { [weak self] _ in
             self?.reload()
@@ -73,12 +79,40 @@ final class SampleFolders: ObservableObject {
         var list = UserDefaults.standard.array(forKey: key) as? [Data] ?? []
         list.removeAll { $0 == folder.scope }
         UserDefaults.standard.set(list, forKey: key)
-        reload()
+        // Hide the removed folder promptly. The change notification below reloads every
+        // view, and the in-flight generation cannot restore this removed bookmark.
+        folders.removeAll { $0.id == folder.id }
         NotificationCenter.default.post(name: SampleFolders.changed, object: nil)
     }
 
+    /// A closed browser must never start a file-provider read. The next appearance
+    /// refreshes bookmarks that changed while it was away.
+    func appear() { visible = true; reload() }
+    func disappear() { visible = false; rootsGeneration &+= 1 }
+
     private func reload() {
-        folders = SampleFolders.bookmarkedFolders()
+        rootsGeneration &+= 1
+        guard visible else { return }
+        if folders.isEmpty && !resolvingFolders { resolvingFolders = true }
+        resolveLatestRoots()
+    }
+
+    private func resolveLatestRoots() {
+        guard visible, !rootsInFlight else { return }
+        rootsInFlight = true
+        let generation = rootsGeneration
+        Self.rootsQueue.async { [weak self] in
+            guard self != nil else { return }
+            let resolved = SampleFolders.bookmarkedFolders()
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.rootsInFlight = false
+                guard self.rootsGeneration == generation, self.visible else { self.resolveLatestRoots(); return }
+                // Identical values do not invalidate the open tree.
+                if self.folders != resolved { self.folders = resolved }
+                if self.resolvingFolders { self.resolvingFolders = false }
+            }
+        }
     }
 
     /// Posted (main thread) when a folder is added or removed: the Library search walks them again.
@@ -125,23 +159,80 @@ final class SampleFolders: ObservableObject {
         return out
     }
 
-    func files(in folder: Folder) -> [URL] {
-        SampleFolders.withAccess(bookmark: folder.scope) { SampleFolders.audioFiles(in: folder.url) }
+    struct Listing {
+        var folders: [Folder] = []
+        var files: [URL] = []
+        var unavailable = false
     }
 
-    func subfolders(in folder: Folder) -> [Folder] {
-        SampleFolders.withAccess(bookmark: folder.scope) { () -> [Folder] in
-            let items = (try? FileManager.default.contentsOfDirectory(at: folder.url, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])) ?? []
-            return items.filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
-                .sorted { $0.lastPathComponent.localizedCaseInsensitiveCompare($1.lastPathComponent) == .orderedAscending }
-                .map { Folder(id: folder.id + "/" + $0.lastPathComponent, name: $0.lastPathComponent, url: $0, scope: folder.scope) }
+    /// Utility worker only. A single scoped access and directory read yields both
+    /// subfolders and sounds, sorted exactly as before. A provider error is not an
+    /// empty folder and can be retried.
+    static func listing(in folder: Folder) -> Listing {
+        withAccess(bookmark: folder.scope) {
+            do {
+                let entries = try LibraryFolderEntries.read(folder.url, audioExtensions: audioExtensions)
+                return Listing(folders: entries.folders.map {
+                    Folder(id: folder.id + "/" + $0.lastPathComponent,
+                           name: $0.lastPathComponent, url: $0, scope: folder.scope)
+                }, files: entries.files)
+            } catch { return Listing(unavailable: true) }
+        }
+    }
+}
+
+/// One page's file-provider reads: no disk I/O during SwiftUI body or frame callbacks.
+/// The scheduler is main-thread confined; the serial utility worker holds scoped access
+/// only while it reads. At most one job per page can be in flight.
+private final class SampleFolderListings: ObservableObject {
+    struct Request: Equatable {
+        let generation: Int
+        let folders: [SampleFolders.Folder]
+    }
+    private typealias Plan = LibraryListingPlan<SampleFolders.Folder, SampleFolders.Listing>
+    private var plan = Plan()
+    private var visible = false
+    @Published private var revision = 0
+    private static let worker = DispatchQueue(label: "dawbreaker.sample-folder-listing", qos: .utility)
+
+    func value(_ id: String, generation: Int) -> SampleFolders.Listing? {
+        plan.value(id, generation: generation)
+    }
+
+    func appear(_ request: Request) { visible = true; submit(request) }
+
+    func disappear(generation: Int) {
+        visible = false
+        _ = plan.submit([], generation: generation)
+    }
+
+    func submit(_ request: Request) {
+        guard visible else { return }
+        if let read = plan.submit(request.folders.map { ($0.id, $0) }, generation: request.generation) {
+            start(read)
+        }
+    }
+
+    func retry(_ id: String) {
+        plan.invalidate(id)
+        revision &+= 1
+    }
+
+    private func start(_ read: Plan.Read) {
+        Self.worker.async { [weak self] in
+            guard self != nil else { return }
+            let list = SampleFolders.listing(in: read.request)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                if self.plan.finish(read, value: list) { self.revision &+= 1 }
+                if self.visible, let next = self.plan.next() { self.start(next) }
+            }
         }
     }
 }
 
 struct SampleFoldersView: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
-    @EnvironmentObject var session: Session
     /// A folder to show open straight away (a folder picked in the Library's search results or
     /// Favorites): its parents open too and the list scrolls to it.
     var startAt: SampleFolders.Folder? = nil
@@ -152,7 +243,7 @@ struct SampleFoldersView: View {
     /// Folders open in place (and remembered; UI/LibraryAccordion.swift).
     @State private var opened = LibraryOpenFolders()
     /// Each folder's subfolders and sounds, read once while the page is up.
-    @State private var listings = LibraryListingCache<(folders: [SampleFolders.Folder], files: [URL])>()
+    @StateObject private var listings = SampleFolderListings()
     @State private var showPicker = false
     /// SELECT is on: taps pick sounds (several drag together).
     @State private var picking = false
@@ -163,12 +254,14 @@ struct SampleFoldersView: View {
     /// another app meanwhile) or a folder is added or removed: open folders list again.
     @State private var relist = 0
     @State private var scrollRequest = UUID()
+    @State private var waitingToReveal: SampleFolders.Folder?
+    @State private var revealTarget: String?
     /// Tags › New Tag… asked for this sound's Library id (UI/SoundFilterBar.swift).
     @State private var taggingID: String? = nil
 
     /// A row of the open tree.
     struct Node: Identifiable {
-        enum Kind { case folder, file(URL), empty }
+        enum Kind { case folder, file(URL), empty, loading, unavailable }
         let id: String
         let kind: Kind
         /// The folder itself, or the folder the sound / note is in.
@@ -177,28 +270,35 @@ struct SampleFoldersView: View {
 
     private func key(_ f: SampleFolders.Folder) -> String { LibraryFolderKey.sampleFolder(f.id) }
 
-    private func listing(_ f: SampleFolders.Folder) -> (folders: [SampleFolders.Folder], files: [URL]) {
-        listings.value(f.id) { (store.subfolders(in: f), store.files(in: f)) }
-    }
-
-    /// What shows inside an open folder: its folders, then its sounds (a note when it holds neither).
-    private func nodes(in f: SampleFolders.Folder) -> [Node] {
-        let l = listing(f)
+    /// What shows inside an open folder: its cached folders and sounds, or its read
+    /// status. No bookmark resolution, file enumeration or sorting happens here.
+    private func nodes(in f: SampleFolders.Folder, listing l: SampleFolders.Listing?) -> [Node] {
+        guard let l else { return [Node(id: "loading:" + f.id, kind: .loading, folder: f)] }
+        if l.unavailable { return [Node(id: "unavailable:" + f.id, kind: .unavailable, folder: f)] }
         let inside = l.folders.map { Node(id: "d:" + $0.id, kind: .folder, folder: $0) }
             + l.files.map { Node(id: "f:" + f.id + "/" + $0.lastPathComponent, kind: .file($0), folder: f) }
         return inside.isEmpty ? [Node(id: "e:" + f.id, kind: .empty, folder: f)] : inside
     }
 
     var body: some View {
-        let _ = listings.sync(relist)
-        // The open tree as one lazy list: each folder's contents follow it while it is open.
+        // The open tree as one lazy list. Collect missing listings as data and submit
+        // them after this body has finished, in the lifecycle events below.
+        var missing: [SampleFolders.Folder] = []
         let rows = LibraryFolderTree.rows(store.folders.map { Node(id: "d:" + $0.id, kind: .folder, folder: $0) },
                                           id: { (n: Node) -> String in if case .folder = n.kind { return key(n.folder) } else { return "" } },
                                           isOpen: { (k: String) -> Bool in !k.isEmpty && opened.isOpen(k) },
-                                          children: { (n: Node) -> [Node]? in if case .folder = n.kind { return nodes(in: n.folder) } else { return nil } })
+                                          children: { (n: Node) -> [Node]? in
+                                              guard case .folder = n.kind else { return nil }
+                                              let cached = listings.value(n.folder.id, generation: relist)
+                                              if cached == nil { missing.append(n.folder) }
+                                              return nodes(in: n.folder, listing: cached)
+                                          })
+        let request = SampleFolderListings.Request(generation: relist, folders: missing)
+        let readyTarget = revealTarget.flatMap { target in rows.contains { $0.node.id == target } ? target : nil }
         // Picked sounds in the order they show (a drag brings them all, in this order).
-        let pickedInOrder: [URL] = picked.isEmpty ? [] : rows.compactMap { (r: LibraryTreeRow<Node>) -> URL? in
-            if case .file(let url) = r.node.kind, picked.contains(url) { return url } else { return nil }
+        let pickedSet = Set(picked)
+        let pickedInOrder: [URL] = pickedSet.isEmpty ? [] : rows.compactMap { (r: LibraryTreeRow<Node>) -> URL? in
+            if case .file(let url) = r.node.kind, pickedSet.contains(url) { return url } else { return nil }
         }
         VStack(spacing: 0) {
             HStack {
@@ -231,14 +331,11 @@ struct SampleFoldersView: View {
             // A folder opens in place: its contents drop down under its header and slide back
             // up into it; folders inside open the same way, one step in (UI/Motion.swift).
             if let proxy = outerProxy {
-                folderList(rows, pickedInOrder: pickedInOrder)
-                    .onAppear { if let startAt { show(startAt, proxy: proxy) } }
-                    .onChange(of: revealSerial) { _ in if let startAt { show(startAt, proxy: proxy) } }
+                folderListWithReveal(rows, pickedInOrder: pickedInOrder, proxy: proxy, readyTarget: readyTarget)
             } else {
                 ScrollViewReader { proxy in
-                    ScrollView { folderList(rows, pickedInOrder: pickedInOrder) }
+                    ScrollView { folderListWithReveal(rows, pickedInOrder: pickedInOrder, proxy: proxy, readyTarget: readyTarget) }
                         .background(LibraryPageFill())
-                        .onAppear { if let startAt { show(startAt, proxy: proxy) } }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .clipped().contentShape(Rectangle())
@@ -252,19 +349,32 @@ struct SampleFoldersView: View {
         .fileImporter(isPresented: $showPicker, allowedContentTypes: [.folder], allowsMultipleSelection: false) { result in
             if case .success(let urls) = result, let url = urls.first { store.add(url) }
         }
-        .onDisappear { preview.unload() }
+        .onAppear { store.appear(); listings.appear(request) }
+        .onChange(of: request) { listings.submit($0) }
+        .onDisappear {
+            preview.unload()
+            store.disappear()
+            listings.disappear(generation: relist)
+            waitingToReveal = nil
+            revealTarget = nil
+            scrollRequest = UUID() // a queued deep-link scroll must not outlive the page
+        }
         .modifier(SoundNewTagAlert(soundID: $taggingID))
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
             relist &+= 1
             // The Library search walks the added folders again (in the background) for new downloads.
-            if !store.folders.isEmpty { NotificationCenter.default.post(name: SampleFolders.changed, object: nil) }
+            if UserDefaults.standard.array(forKey: SampleFolders.storeKey)?.isEmpty == false {
+                NotificationCenter.default.post(name: SampleFolders.changed, object: nil)
+            }
         }
         .onChange(of: store.folders.map(\.id)) { _ in relist &+= 1 }
     }
 
     private func folderList(_ rows: [LibraryTreeRow<Node>], pickedInOrder: [URL]) -> some View {
         LazyVStack(alignment: .leading, spacing: 0) {
-            if store.folders.isEmpty {
+            if store.folders.isEmpty && store.resolvingFolders {
+                LibraryEmptyFolderRow(text: "Loading folders…")
+            } else if store.folders.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Add a folder from Files — iCloud Drive, On My iPad, a USB drive.").font(.system(size: 12)).foregroundStyle(Hardware.textPrimary)
                     Text("Tap a folder to open it in place. Tap a sound to preview it. Drag a sound, or a whole folder, onto a track, the space under the tracks, or an editor to add it.")
@@ -283,17 +393,39 @@ struct SampleFoldersView: View {
         .reportsScrollMotion(.library)
     }
 
-    /// Opens `f` and every folder above it (remembered), then scrolls it to the top.
-    private func show(_ f: SampleFolders.Folder, proxy: ScrollViewProxy) {
-        guard let top = store.folders.first(where: { f.id == $0.id || f.id.hasPrefix($0.id + "/") }) else { return }
+    /// Both embedded and standalone lists use the same deferred deep-link rule:
+    /// open remembered ancestors, wait for their asynchronous listings, and only
+    /// then scroll to the row that actually exists.
+    private func folderListWithReveal(_ rows: [LibraryTreeRow<Node>], pickedInOrder: [URL],
+                                      proxy: ScrollViewProxy, readyTarget: String?) -> some View {
+        folderList(rows, pickedInOrder: pickedInOrder)
+            .onAppear { if let startAt { show(startAt) } }
+            .onChange(of: revealSerial) { _ in if let startAt { show(startAt) } }
+            .onChange(of: store.folders) { _ in if let waitingToReveal { show(waitingToReveal) } }
+            .onChange(of: readyTarget) { target in scrollReady(target, proxy: proxy) }
+            .onChange(of: scrollRequest) { _ in scrollReady(readyTarget, proxy: proxy) }
+    }
+
+    private func show(_ f: SampleFolders.Folder) {
+        guard let top = store.folders.first(where: { f.id == $0.id || f.id.hasPrefix($0.id + "/") }) else {
+            waitingToReveal = f
+            return
+        }
+        waitingToReveal = nil
         for id in LibraryFolderTree.ancestors(of: f.id, root: top.id) + [f.id] {
             opened.set(LibraryFolderKey.sampleFolder(id), open: true)
         }
-        let request = UUID()
-        scrollRequest = request
+        revealTarget = "d:" + f.id
+        scrollRequest = UUID()
+    }
+
+    private func scrollReady(_ target: String?, proxy: ScrollViewProxy) {
+        guard let target else { return }
+        let request = scrollRequest
         DispatchQueue.main.async {
-            guard scrollRequest == request else { return }
-            proxy.scrollTo("d:" + f.id, anchor: .top)
+            guard scrollRequest == request, revealTarget == target else { return }
+            proxy.scrollTo(target, anchor: .top)
+            revealTarget = nil
         }
     }
 
@@ -317,6 +449,12 @@ struct SampleFoldersView: View {
                 }
         case .empty:
             LibraryEmptyFolderRow(depth: depth, text: "No audio files here.")
+        case .loading:
+            LibraryEmptyFolderRow(depth: depth, text: "Loading folder…")
+        case .unavailable:
+            Button { listings.retry(node.folder.id) } label: {
+                LibraryEmptyFolderRow(depth: depth, text: "Folder unavailable · Retry")
+            }.buttonStyle(.plain).accessibilityLabel("Retry loading folder")
         }
     }
 

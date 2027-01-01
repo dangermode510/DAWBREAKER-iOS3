@@ -73,19 +73,28 @@ struct LaneSelect: Equatable {
     var startBeat: Double
     var startY: Double
     var finger: CGPoint
+    /// Physical start in the visible lanes, independent of page and scroll changes.
+    let startFinger: CGPoint
     /// When the press that drives it went down (UI/ToolCursor.swift › PressDown.downAt): a drag
     /// whose end never arrived (its view went away) is never carried into the next one.
     var pressAt: TimeInterval
+
+    init(kind: Kind, lane: UUID?, start: CGPoint, finger: CGPoint, beats: Double, y: Double,
+         pointsPerBeat: Double, pressAt: TimeInterval) {
+        self.kind = kind; self.lane = lane
+        let anchor = SongFinger.point(start, beats: beats, y: y, pointsPerBeat: pointsPerBeat)
+        startBeat = anchor.beat; startY = anchor.y
+        startFinger = start; self.finger = finger; self.pressAt = pressAt
+    }
 
     /// The song point under the finger (beats, content y) at the scroll `beats`, `y`.
     func end(beats: Double, y: Double, pointsPerBeat: Double) -> (beat: Double, y: Double) {
         SongFinger.point(finger, beats: beats, y: y, pointsPerBeat: pointsPerBeat)
     }
 
-    /// Which way the finger has gone from where the drag began, on screen at the current scroll.
-    func heading(beats: Double, y: Double, pointsPerBeat: Double) -> CGSize {
-        SongFinger.heading(finger, startBeat: startBeat, startY: startY, beats: beats, y: y, pointsPerBeat: pointsPerBeat)
-    }
+    /// Only real finger travel can start edge-scrolling a selection; a changed viewport
+    /// must not turn a stationary finger into movement towards an edge.
+    var heading: CGSize { CGSize(width: finger.x - startFinger.x, height: finger.y - startFinger.y) }
 }
 
 /// A finger on the Tracks area's lanes (points from the lanes' visible top-left corner, past the

@@ -250,7 +250,6 @@ struct AppAudioPane: View {
     @ObservedObject private var app = AppSettings.shared
     @State private var tab = "Devices"
     @State private var bufferChoice = AudioEngine.defaultBufferFrames
-    @State private var showSpaces = false
 
     var body: some View {
         let _ = session.settingsVersion
@@ -259,7 +258,6 @@ struct AppAudioPane: View {
             if tab == "Devices" { devices } else { general }
         }
         .onAppear { bufferChoice = session.engine.preferredBufferFrames }
-        .sheet(isPresented: $showSpaces) { SpacesPanel().environmentObject(session) }
     }
 
     @ViewBuilder private var devices: some View {
@@ -346,15 +344,6 @@ struct AppAudioPane: View {
             SettingsRow(title: "Exclusive Audio Focus", last: true) { SettingsSwitch(isOn: session.appBinding(\.exclusiveAudioFocus)) }
         }
         inputMonitoringRows
-        SettingsSection(header: "Spaces", footer: "Use the Spaces Audio FX on Stereo Out for project-owned monitoring. Its Export Bypass is on by default. The separate live monitor is absent from export. Room curves are translation checks; import a measured headphone response for correction.") {
-            SettingsRow(title: "Monitor Translation", last: true) {
-                Button("OPEN SPACES") {
-                    if let instanceID = session.masterSpacesInstanceID { session.openPluginWindow(instanceID) }
-                    else { showSpaces = true }
-                }
-                    .font(.system(size: 14, weight: .semibold)).foregroundStyle(Hardware.accent)
-            }
-        }
         immersiveRows
         delayCompensationRows
         recordingLatencyRows
@@ -980,11 +969,6 @@ struct AppViewPane: View {
             SettingsSection(header: "MIDI Data", footer: "MIDI 2.0 devices provide higher resolution. Choose how values such as velocity read: whole MIDI 1.0 steps (0–127), with a decimal (0.0–127.9), or as a percentage.") {
                 SettingsRow(title: "Display as", last: true) {
                     SettingsChoice(options: MIDIValueDisplay.allCases, selected: app.midiValueDisplay, label: \.rawValue) { app.midiValueDisplay = $0; session.appSettingsChanged() }
-                }
-            }
-            SettingsSection(header: "Help", footer: "Help Tags: rest the pointer on a key in the control bar, the Tracks area's tools or the window keys and a short note says what it does, with its keyboard shortcut. The ? key on every plug-in window and tool window explains it: point at it, or tap it on the screen (tap anywhere to close).") {
-                SettingsRow(title: "Help Tags", last: true) {
-                    SettingsChoice(options: [true, false], selected: app.helpTags, label: { $0 ? "On" : "Off" }) { app.helpTags = $0 }
                 }
             }
             SettingsSection(header: "Knobs", footer: "Every knob turns the same way: click (or touch) it and slide up to turn it up, down to turn it down. Hold Shift for fine adjustment. Double-tap for the default.") {

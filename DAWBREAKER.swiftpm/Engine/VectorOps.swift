@@ -43,6 +43,16 @@ enum VectorOps {
         #endif
     }
 
+    /// The strip already measured this buffer before its settled fader. At exact
+    /// unity both the samples and peak are unchanged; skip the multiplication and
+    /// second scan. Other gains still measure the actual scaled samples.
+    @inline(__always) static func scaleAndPeak(_ buffer: UnsafeMutablePointer<Float>, by gain: Float, inputPeak: Float, count n: Int) -> Float {
+        guard n > 0 else { return 0 }
+        if gain == 1 { return inputPeak }
+        scale(buffer, by: gain, count: n)
+        return maxMagnitude(buffer, count: n)
+    }
+
     /// The largest `|x[i]|` (0 for an empty block).
     @inline(__always) static func maxMagnitude(_ x: UnsafePointer<Float>, count n: Int) -> Float {
         guard n > 0 else { return 0 }

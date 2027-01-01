@@ -143,8 +143,11 @@ final class Session: ObservableObject {
     /// off to the screen's edges so it is in full view (Shift-V brings them back, still floating).
     @Published var editorOpen = false { didSet {
         if editorOpen && !oldValue { exitFullScreenForNewWindow(); keyFocusPick = .editor; hidePopUpWindows(); velocityLaneFolded = true }
+        if !editorOpen, sequencerRollFit != nil { sequencerRollFit = nil }
         if editorOpen != oldValue { updateCompactDockFocus(.editor, opened: editorOpen) }
     } }
+    /// Transient one-shot fit for an explicit sequencer-to-roll opening; consumed after layout.
+    @Published var sequencerRollFit: SequencerRollFit? = nil
     /// The Mixer in the bottom pane of the Tracks Area (X toggles).
     @Published var mixerPaneOpen = false { didSet {
         if mixerPaneOpen && !oldValue { exitFullScreenForNewWindow(); keyFocusPick = .mixer }
@@ -256,6 +259,7 @@ final class Session: ObservableObject {
 
     @Published var selectedRegionID: UUID? = nil {
         didSet {
+            if let fit = sequencerRollFit, fit.clipID != selectedRegionID { sequencerRollFit = nil }
             // Picking one region (or none) ends a Select All; Select All keeps its set.
             if let id = selectedRegionID { if !selectedRegionIDs.contains(id) { selectedRegionIDs = [] } }
             else if !selectedRegionIDs.isEmpty { selectedRegionIDs = [] }
@@ -271,6 +275,7 @@ final class Session: ObservableObject {
     /// Regions picked together (Select All, Select All Inside Cycle); empty = just `selectedRegionID`.
     @Published var selectedRegionIDs: Set<UUID> = [] {
         didSet {
+            if selectedRegionIDs.count > 1, sequencerRollFit != nil { sequencerRollFit = nil }
             // Clips picked (a box, Shift-clicks, Select All): automation points picked before
             // are let go, so the first Delete takes the clips, never hidden points.
             if !selectedRegionIDs.isEmpty, !selectedAutomationPoints.isEmpty { selectedAutomationPoints = [] }
@@ -409,9 +414,6 @@ final class Session: ObservableObject {
     /// The piano roll's zoom, in its own box (Model/LiveBoxes.swift › RollZoom): a pinch step
     /// never makes the whole app redraw. Read and set through the two properties below.
     let rollZoom = RollZoom()
-    /// The piano roll's Next Chord bubble (Model/Session+ChordAssist.swift): its own box, so the
-    /// suggestions arriving never redraw the rest of the app.
-    let chordAssist = ChordAssistLive()
     /// The pop-up windows' stacking order: the last pressed or opened draws on top
     /// (Model/WindowStack.swift, Model/Session+WindowStack.swift). Changes only on a press that
     /// lands on a window not already in front.
@@ -897,7 +899,8 @@ final class Session: ObservableObject {
 
     /// `bringWindows` false: clips picked together across tracks move the focus and put every
     /// pop-up window away (Model/TrackWindows.swift, `regionPickShowsWindows`).
-    func select(_ channelID: UUID?, bringWindows: Bool = true) {
+    func select(_ channelID: UUID?, bringWindows: Bool = true, preserveArrangeViewport: Bool = false) {
+        arrangeScroll.preservesSelectionViewport = preserveArrangeViewport
         if channelID != selectedChannelID && bringWindows { retireRollFocus() }
         // A multi-track selection stays while the focus moves inside it; anything else ends it.
         if let channelID, selectedTrackIDs.contains(channelID) {} else if !selectedTrackIDs.isEmpty { selectedTrackIDs = [] }
@@ -960,7 +963,9 @@ final class Session: ObservableObject {
             if !saveRenamedHistoryState(p) { return false }
         }
         restorePresetLoadStates(label: label, from: project, to: p)
+        let previousTrackOrder = project.tracks.map(\.id)
         commit(p)
+        reconcileDeletedTrackFocus(previous: previousTrackOrder)
         if renamed { didSave(p) }
         return true
     }
@@ -1110,8 +1115,11 @@ final class Session: ObservableObject {
     }
     /// Two fingers are scrolling the Tracks area: a one-finger drag-select stands aside.
     var touchScrollActive = false
-    /// The selection a drag-select started from (Shift keeps it), and whether a scroll took over.
+    /// The selection a drag-select adds to (Shift keeps it), the exact selection it replaces,
+    /// and the physical press owning that gesture. A cancelled drag cannot restart on lift.
     var rubberBandBase: Set<UUID>? = nil
+    var rubberBandRestore: (ids: Set<UUID>, primary: UUID?)? = nil
+    var rubberBandPressAt: TimeInterval? = nil
     var rubberBandCancelled = false
     /// The top-left clip the drag-select box touches; its track takes the focus when the finger
     /// lifts, never during the drag (Model/RegionSelection.swift › endRubberBand). Not published.

@@ -21,4 +21,10 @@ grep -q 'private let ringCapacity = 1024 + 128' "$app/Engine/MIDIInput.swift"
 grep -A9 'func liveChordOff(' "$app/Model/Session+Record.swift" | grep -q 'port: MIDIPortIDs.chordSurface'
 grep -A3 'func stop()' "$app/Model/Session+Transport.swift" | grep -q 'nitrousPerformance.cancelForStop'
 grep -A8 'func pushMIDITarget(' "$app/Model/Session+Record.swift" | grep -q 'nitrousPerformance.releaseAll'
-"${SWIFTC:-swiftc}" -frontend -parse "$app/UI/NitrousSurface.swift" "$app/Model/NitrousHarmony.swift" "$app/Engine/MIDIInput.swift" "$app/Model/Session+Record.swift" "$app/Model/Session+Transport.swift"
+# Both raw UIKit and GameController use the same physical key down/up.
+grep -Fq 'typingKeyDown(usage, source: .gameController)' "$app/UI/KeyHost.swift"
+grep -Fq 'typingKeyDown(key.keyCode, source: .press)' "$app/UI/KeyHost.swift"
+grep -Fq 'NitrousHarmony.hardwareInput(usage: code.rawValue, input: KeyHost.gcInput[code.rawValue])' "$app/UI/KeyHost.swift"
+grep -Fq 'session.nitrousPerformance.up("hid:" + String(code.rawValue), session: session)' "$app/UI/KeyHost.swift"
+grep -Fq 'NitrousHarmony.rootKeys.enumerated()' "$app/UI/NitrousSurface.swift"
+"${SWIFTC:-swiftc}" -frontend -parse "$app/UI/KeyHost.swift" "$app/UI/NitrousSurface.swift" "$app/Model/NitrousHarmony.swift" "$app/Engine/MIDIInput.swift" "$app/Model/Session+Record.swift" "$app/Model/Session+Transport.swift"

@@ -64,7 +64,9 @@ extension Session {
     /// fullState, stock faces, plug-ins out of the graph) and where it was left.
     func songToWrite() -> Project {
         var p = project
-        engine.collectPluginStates(into: &p)
+        // AUv3 state still uses the exact host collection path. Measure its main-thread
+        // cost when Lag Finder is enabled, rather than moving a vendor unit blindly off-main.
+        LagFinder.time(.pluginState) { engine.collectPluginStates(into: &p) }
         p.view = currentProjectView()
         return p
     }
@@ -225,6 +227,13 @@ extension Session {
     /// never inherits the last song's grid) and leaves the rest as it is.
     /// The audio editor's snap isn't saved with the song, so every song opens it on Smart.
     func restoreProjectView(_ saved: ProjectViewState?) {
+        arrangeScroll.preservesSelectionViewport = false
+        // A project switch must not let an old range restore clip IDs in the new project.
+        if laneSelect != nil { EdgeScroller.shared.stop() }
+        laneSelect = nil; rubberBand = nil; rubberBandLead = nil; tracksMarquee = nil
+        rubberBandBase = nil; rubberBandRestore = nil
+        rubberBandPressAt = PressDown.isDown ? PressDown.downAt : nil
+        rubberBandCancelled = PressDown.isDown
         if audioEditor.snap != SnapValue.smartDefault { audioEditor.snap = SnapValue.smartDefault }
         guard let v = saved else {
             arrangeScroll.set(BeatMap(startBeat: 0, pointsPerBeat: ZoomGrid.initialPointsPerBeat))

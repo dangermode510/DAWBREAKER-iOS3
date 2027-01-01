@@ -67,12 +67,12 @@ extension Session {
             return empty.contains(t.id)
         }.map(\.id)
         guard !unused.isEmpty else { flash("NO UNUSED TRACKS"); return }
+        let previous = project.tracks.map(\.id)
         edit("Delete unused tracks") { p in p.tracks.removeAll { unused.contains($0.id) }; p.normalizeStacks() }
-        selectedTrackIDs.subtract(unused)
-        if selectedTrackIDs.count < 2 { selectedTrackIDs = [] }
-        if let sel = selectedChannelID, unused.contains(sel) { select(project.tracks.first?.id) }
-        forgetRacks(Set(unused))
-        flash("DELETED \(unused.count) UNUSED TRACK\(unused.count == 1 ? "" : "S")")
+        let removed = reconcileDeletedTrackFocus(previous: previous)
+        guard !removed.isEmpty else { return }
+        forgetRacks(removed)
+        flash("DELETED \(removed.count) UNUSED TRACK\(removed.count == 1 ? "" : "S")")
     }
 
     /// A stack's main takes its subtracks with it (Model/TrackSelection.swift).

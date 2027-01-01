@@ -77,9 +77,12 @@ for (window, touch, expected) in [
 check(ToolWindow.tracks.secondaryChoice(.pointer) == .marquee && ToolWindow.pianoRoll.secondaryChoice(.pointer) == .pointer, "secondary pointer migration retains editor scope")
 check(pie.slice(dx: 0, dy: 0, count: 7) == nil && pie.slice(dx: 1000, dy: 0, count: 7, reach: 116) == nil, "pie dead zone and touch reach")
 let ppbs = [2.0, 5, 8, 16, 30, 60, 120, 240, 480, 2000]
-let expected = ["Line Bar", "Line Bar", "Line 1/2", "Line 1/4", "Line 1/8", "Line 1/16", "Line 1/32", "Line 1/64", "Line 1/128", "Line 1/128 beat"]
+let expected = ["Smart Bar", "Smart Bar", "Smart 1/2", "Smart 1/4", "Smart 1/8", "Smart 1/16", "Smart 1/32", "Smart 1/64", "Smart 1/128", "Smart 1/128 beat"]
 let readouts = ppbs.map { SnapValue.line.readout(beatsPerBar: 4, lineBeats: ZoomGrid.lineBeats(pointsPerBeat: $0, beatsPerBar: 4)) }
-check(readouts == expected, "actual adaptive Line readouts")
+check(readouts == expected, "actual adaptive Smart readouts")
+let expectedFine = ["Fine 1/2", "Fine 1/2", "Fine 1/4", "Fine 1/8", "Fine 1/16", "Fine 1/32", "Fine 1/64", "Fine 1/128", "Fine 1/64 beat", "Fine 1/256 beat"]
+let fineReadouts = ppbs.map { SnapValue.smartFine.readout(beatsPerBar: 4, lineBeats: ZoomGrid.lineBeats(pointsPerBeat: $0, beatsPerBar: 4)) }
+check(fineReadouts == expectedFine, "actual adaptive Fine readouts")
 let grid = ZoomGrid.lineBeats(pointsPerBeat: 60, beatsPerBar: 4)
 check(SnapValue.cell.readout(beatsPerBar: 4, lineBeats: grid) == "Cell 1/16", "Cell shows its distinct mode")
 check(SnapValue.line.beats(beatsPerBar: 4, lineBeats: 8) == 4, "zoomed out line not coarser than bar")

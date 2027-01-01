@@ -160,6 +160,16 @@ enum TrackSelectToggle {
     }
 }
 
+/// Use the previous order, searching below the bottommost deleted row first,
+/// then back above it. Do not focus a hidden child of a collapsed stack.
+enum TrackDeletionFocus {
+    static func resolve(previous: [UUID], removed: Set<UUID>, visible: Set<UUID>) -> UUID? {
+        guard let bottom = previous.lastIndex(where: { removed.contains($0) }) else { return nil }
+        return previous.dropFirst(bottom + 1).first { visible.contains($0) && !removed.contains($0) }
+            ?? previous.prefix(bottom).reversed().first { visible.contains($0) && !removed.contains($0) }
+    }
+}
+
 /// Two fingers up / down over the shrunk track headers: one touch moves the focus one track,
 /// never more. Once the fingers have travelled `step` points the step is taken and the rest of
 /// that touch is ignored; the next track needs a new touch. Fingers going up bring the track

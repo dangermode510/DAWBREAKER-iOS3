@@ -15,8 +15,8 @@ import Foundation
 // read "MAJ" / "MIN" and the project key keeps its plain form). Pure, any thread.
 
 /// The 24 major and minor key profiles (how strongly each degree belongs to a key), shared by
-/// audio Key Detect (Engine/AudioAnalysis.swift), MIDI clip keys (Model/MidiKeyDetect.swift) and
-/// the piano roll's chord suggestions. Pure, any thread.
+/// audio Key Detect (Engine/AudioAnalysis.swift) and MIDI clip keys (Model/MidiKeyDetect.swift).
+/// Pure, any thread.
 enum KeyProfile {
     static let major: [Double] = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88]
     static let minor: [Double] = [6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17]

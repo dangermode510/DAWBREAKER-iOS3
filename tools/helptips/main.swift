@@ -17,8 +17,8 @@ func plain(_ text: String, _ what: String, max: Int) {
 
 // Every key and window that asks has words.
 check(tagNames.count >= 40, "the scan found the keys (\(tagNames.count))")
-for name in tagNames { check(HelpText.tag(named: name) != nil, "key \"\(name)\" has a help tag") }
-check(windowNames.count >= 10, "the scan found the ? keys (\(windowNames.count))")
+for name in tagNames { check(HelpText.tag(named: name) != nil, "key \"\(name)\" has a contextual tip") }
+check(windowNames.count >= 10, "the scan found the contextual window targets (\(windowNames.count))")
 for name in windowNames { check(HelpText.window(name) != nil, "window \"\(name)\" has help") }
 
 // The words.

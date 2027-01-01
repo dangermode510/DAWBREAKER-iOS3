@@ -10,7 +10,7 @@ import CoreGraphics
 //                 of the lanes they scroll that way and the box keeps growing (Model/EdgeScroll.swift).
 //   Group edits   drag one region of the selection and they all move together (across tracks
 //                 too, when every one lands on a track of its kind); Shift-drag copies them all;
-//                 trim one edge and every selected region's same edge moves by as much.
+//                 trim a MIDI edge and every selected MIDI region's same edge moves by as much.
 //                 Cut / Copy / Paste / Delete from the region menu (and the Delete key) act on
 //                 the whole selection. Each of these is one undo step.
 
@@ -110,6 +110,8 @@ extension Session {
 
     /// The box moved: draw it and select what it touches (plus `keeping`, for Shift-drag).
     func updateRubberBand(_ band: RubberBand, keeping base: Set<UUID>) {
+        arrangeScroll.preservesSelectionViewport = true
+        arrangeFollowPause.scrolled()
         rubberBand = band
         tracksMarquee = nil
         let hits = Session.regionsTouched(by: band, lanes: laneLayout())
@@ -133,20 +135,23 @@ extension Session {
     /// touched becomes the focus (Settings › App › General › Select Track on Region Selection; a
     /// box across tracks pops up no windows, Model/TrackWindows.swift).
     func endRubberBand() {
-        if rubberBand != nil, selectedRegionIDs.count > 1 { flash("\(selectedRegionIDs.count) REGIONS SELECTED") }
+        if rubberBand != nil {
+            arrangeFollowPause.scrolled()
+            if selectedRegionIDs.count > 1 { flash("\(selectedRegionIDs.count) REGIONS SELECTED") }
+        }
         rubberBand = nil
         guard let lead = rubberBandLead else { return }
         rubberBandLead = nil
         guard selectedRegionIDs.contains(lead), let t = project.tracks.first(where: { $0.region(lead) != nil }) else { return }
-        selectTrackForRegion(t.id, bringWindows: regionPickShowsWindows(selectedRegionIDs))
+        selectTrackForRegion(t.id, bringWindows: regionPickShowsWindows(selectedRegionIDs), preserveArrangeViewport: true)
     }
 
     /// Two fingers took over (a scroll): no box, and the selection goes back to what it was.
-    func cancelRubberBand(restoring base: Set<UUID>) {
+    func cancelRubberBand(restoring ids: Set<UUID>, primary: UUID?) {
         rubberBand = nil
         rubberBandLead = nil
-        selectedRegionIDs = base
-        selectedRegionID = base.first
+        selectedRegionIDs = ids
+        selectedRegionID = primary
     }
 
     /// Clips stacked on each other on one track (two Flashback captures over the same bars):
@@ -171,6 +176,8 @@ extension Session {
     /// every deliberately selected clip. Overlap in time is NEVER implicit grouping.
     func selectRegionForDirectHit(_ id: UUID) {
         if selectedRegionIDs.count > 1 && selectedRegionIDs.contains(id) {
+            arrangeScroll.preservesSelectionViewport = true
+            arrangeFollowPause.scrolled()
             retireRollFocus()
             setKeyFocus(.tracks)
             selectedRegionID = id
@@ -182,6 +189,7 @@ extension Session {
     /// A plain tap or click (released without a drag): just that clip, even when it was one of
     /// several picked. The group only holds while it is being dragged.
     func selectRegionForTap(_ id: UUID) {
+        arrangeScroll.preservesSelectionViewport = false
         retireRollFocus()
         setKeyFocus(.tracks)
         selectedRegionIDs = []
@@ -190,6 +198,8 @@ extension Session {
 
     /// Shift-click on a region: add it to the selection, or take it out.
     func toggleRegionInSelection(_ id: UUID) {
+        arrangeScroll.preservesSelectionViewport = true
+        arrangeFollowPause.scrolled()
         retireRollFocus()
         setKeyFocus(.tracks)
         var set = selectedRegionIDs
@@ -283,31 +293,52 @@ extension Session {
         growSong(to: copies.map { $0.1.endBeats }.max() ?? 0)
     }
 
-    /// Trim one edge of the region under the finger; the same edge of every selected region
-    /// moves by the same amount (each kept at least the minimum length, content in place).
+    /// Snapshot only deliberately selected MIDI clips, even across different tracks. A
+    /// selected audio clip is not dragged along with a MIDI trim (and an audio grab stays
+    /// single-clip); overlap or adjacency alone never creates a group.
+    func midiTrimOrigins(containing anchor: UUID) -> [UUID: (track: UUID, region: Region)]? {
+        guard let ids = groupSelection(containing: anchor) else { return nil }
+        let origins = regionOrigins(ids).filter { $0.value.region.kind == .midi }
+        guard origins.count > 1, origins[anchor] != nil else { return nil }
+        return origins
+    }
+
+    /// Trim the same edge of the selected MIDI clips by one common delta, from their
+    /// original snapshots on every move. Preview freely like a single clip; on release
+    /// apply the drag mode's grid to the grabbed edge only, and keep the others relative.
     func trimRegionGroup(_ origins: [UUID: (track: UUID, region: Region)], anchor: UUID,
                          leftEdgeTo: Double? = nil, rightEdgeTo: Double? = nil, commit: Bool) {
-        guard let a = origins[anchor]?.region else { return }
-        let leftDelta = leftEdgeTo.map { zeroCrossingEdge(dragBeat($0), of: a) - a.startBeats }
-        let rightDelta = rightEdgeTo.map { zeroCrossingEdge(dragBeat($0), of: a) - a.endBeats }
+        let midi = origins.filter { $0.value.region.kind == .midi }
+        guard midi.count > 1, let a = midi[anchor]?.region,
+              (leftEdgeTo != nil) != (rightEdgeTo != nil),
+              let edge = leftEdgeTo ?? rightEdgeTo else { return }
+        let atStart = leftEdgeTo != nil
+        let requested = (commit ? dragBeat(edge) : edge) - (atStart ? a.startBeats : a.endBeats)
+        let d = Region.midiGroupTrimDelta(requested, originals: midi.values.map(\.region), atStart: atStart)
+        let resized = midi.mapValues {
+            Session.trimmed($0.region, leftDelta: atStart ? d : nil, rightDelta: atStart ? nil : d)
+        }
         let apply: (inout Project) -> Void = { p in
-            for (id, o) in origins {
-                p.update(o.track) { $0.update(region: id) { r in
-                    r = Session.trimmed(o.region, leftDelta: leftDelta, rightDelta: rightDelta)
-                } }
+            for (id, o) in midi {
+                guard let replacement = resized[id] else { continue }
+                p.update(o.track) { $0.update(region: id) { $0 = replacement } }
+            }
+            // Extending a clip beyond Song End is part of the same undo transaction.
+            // Never grow the live project/viewport while the finger is dragging, or when
+            // the group came back to its original position.
+            if commit, d != 0, let end = resized.values.map(\.endBeats).max() {
+                p.lengthBars = SongEnd.grown(bars: p.lengthBars, toCover: end, beatsPerBar: p.timeSignature.beatsPerBar)
             }
         }
-        if commit { edit("Trim \(origins.count) regions", apply) } else { liveEdit(apply) }
-        let ends = origins.values.map { Session.trimmed($0.region, leftDelta: leftDelta, rightDelta: rightDelta).endBeats }
-        growSong(to: ends.max() ?? 0)
+        if commit { edit("Trim \(midi.count) regions", apply) } else { liveEdit(apply) }
     }
 
     /// A region with its start and / or end moved by a number of beats, as Trim does it: the
-    /// content stays put, the start never passes bar 1 or the end.
+    /// content stays put. A zero delta is the exact original (including loop anchors and takes).
     static func trimmed(_ o: Region, leftDelta: Double?, rightDelta: Double?) -> Region {
         var r = o
-        if let d = leftDelta { r = r.trimmingStart(to: o.startBeats + d) }
-        if let d = rightDelta { r = r.trimmingEnd(to: o.endBeats + d) }
+        if let d = leftDelta, d != 0 { r = r.trimmingStart(to: o.startBeats + d) }
+        if let d = rightDelta, d != 0 { r = r.trimmingEnd(to: o.endBeats + d) }
         return r
     }
 

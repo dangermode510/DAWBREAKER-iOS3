@@ -13,6 +13,67 @@ import Foundation
 //
 // Everything here is a plain struct with no references, so copying it is a memcpy.
 
+/// Main-thread projection of one render graph. Retiring a track/plug-in must also
+/// retire its last meter sample: old loud samples are not new input in the next song.
+/// The staging generation is checked by the audio publisher before it indexes a graph.
+struct TelemetryIdentity {
+    var generation: Int = 0
+    var channels: Set<UUID> = []
+    var modules: Set<UUID> = []
+
+    init() {}
+    init(generation: Int, channels: [UUID], modules: [UUID]) {
+        self.generation = generation
+        self.channels = Set(channels)
+        self.modules = Set(modules)
+    }
+
+    /// Only used off the render thread, on a graph change, never on a display tick.
+    static func retain<Value>(_ values: inout [UUID: Value], ids: Set<UUID>) {
+        for key in Array(values.keys) where !ids.contains(key) { values[key] = nil }
+    }
+}
+
+/// Main-thread UI object lifetime. Keep channel histories for live graph IDs (peak
+/// hold survives hiding the mixer). Module faces hold their own references; don't
+/// manufacture or drive one meter per unopened FX. Weak identities let a view that
+/// outlasts a graph edit (or undo) keep observing the same object.
+struct MeterObjectCache<Value: AnyObject> {
+    private final class Ref {
+        weak var value: Value?
+        init(_ value: Value) { self.value = value }
+    }
+    private var retained: [UUID: Value] = [:]
+    private var refs: [UUID: Ref] = [:]
+
+    mutating func value(_ id: UUID, retaining: Bool, make: () -> Value) -> Value {
+        if let existing = refs[id]?.value {
+            if retaining && retained[id] == nil { retained[id] = existing }
+            return existing
+        }
+        let fresh = make()
+        refs[id] = Ref(fresh)
+        if retaining { retained[id] = fresh }
+        return fresh
+    }
+
+    func forEachLive(_ body: (UUID, Value) -> Void) {
+        for (id, ref) in refs {
+            if let value = ref.value { body(id, value) }
+        }
+    }
+
+    /// Run after graph changes and at the existing health cadence (not every frame).
+    mutating func prune(retaining ids: Set<UUID>) {
+        TelemetryIdentity.retain(&retained, ids: ids)
+        refs = refs.filter { $0.value.value != nil }
+    }
+
+    /// Number of retained histories and live/dead identity entries, for regression checks.
+    var retainedCount: Int { retained.count }
+    var identityCount: Int { refs.count }
+}
+
 struct ChannelTelemetry {
     var peakLeft: Float = 0
     var peakRight: Float = 0

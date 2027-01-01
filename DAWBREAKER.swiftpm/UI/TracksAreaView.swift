@@ -19,8 +19,6 @@ struct TracksAreaView: View {
     // Draw beneath the reserved panes without altering the visible editing viewport.
     var coveredLeading: CGFloat = 0
     var coveredBottom: CGFloat = 0
-    /// A two-finger trackpad / mouse scroll passing over never takes this drag (UI/ToolCursor.swift).
-    @State private var pressGate = PressGate()
     @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
@@ -28,6 +26,7 @@ struct TracksAreaView: View {
     @State private var headerDropTarget: UUID? = nil
     /// The trackpad pinch's last scale, so each change applies only its own step.
     @State private var trackpadScale: CGFloat? = nil
+    @GestureState private var emptyRangeDragLive = false
     /// The lanes' width, for the zoom keys (they zoom around the playhead or the middle).
     @State private var renameTarget: (region: UUID, track: UUID, name: String)? = nil
     @State private var renameText = ""
@@ -156,7 +155,14 @@ struct TracksAreaView: View {
         guard box.areaHeight != area || box.rowsViewHeight != rowsHeight else { return }
         box.areaHeight = area
         box.rowsViewHeight = rowsHeight
-        keepFocusInView()
+        // Showing or hiding a track's pop-ups as clips are picked can resize the area.
+        // A multi-pick is not a request to reveal its new focus. Only clamp if the new
+        // legal scroll bounds require it; explicit navigation still calls revealTrack.
+        if box.preservesSelectionViewport || session.laneSelect != nil || session.selectedRegionIDs.count > 1 {
+            session.scrollY = session.trackRows.clamped(session.scrollY)
+        } else {
+            keepFocusInView()
+        }
     }
 
     /// Glides the rows so the focused track is in view, when it is not.
@@ -190,8 +196,14 @@ struct TracksAreaView: View {
                             pinch: { scale, _, _ in
                                 if scale != 1 { session.scaleLaneHeights(by: Double(scale)) }
                             },
-                            touchPinch: { on in session.touchPinchActive = on },
-                            touchScroll: { on in session.touchScrollActive = on },
+                            touchPinch: { on in
+                                session.touchPinchActive = on
+                                if on { RubberBandDrag.interrupt(session) }
+                            },
+                            touchScroll: { on in
+                                session.touchScrollActive = on
+                                if on { RubberBandDrag.interrupt(session) }
+                            },
                             optionScroll: { session.optionScrolled() },
                             stepsFocus: fit.headersStepFocus,
                             focusStep: { n in session.stepTrack(by: n) }))
@@ -698,17 +710,21 @@ struct TracksAreaView: View {
                             // Pointer drag here draws the drag-select box too (an empty song
                             // is all this space); a click clears the selection.
                             .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .named(RubberBandDrag.space))
+                                .updating($emptyRangeDragLive) { _, live, _ in live = PressDown.isDown }
                                 .onChanged { g in
-                                    guard pressGate.admit(g.startLocation) else { return }
-                                    guard session.activeTool(.tracks) == .pointer else { return }
+                                    guard PressDown.isDown, session.activeTool(.tracks) == .pointer else { return }
                                     RubberBandDrag.changed(g, session: session, kind: .box, lane: nil)
                                 }
-                                .onEnded { pressStep in guard pressGate.end(pressStep.startLocation) else { return }; RubberBandDrag.ended(session) })
+                                .onEnded { g in RubberBandDrag.ended(session, lane: nil, at: g.location) })
+                            .onChange(of: emptyRangeDragLive) { live in
+                                if !live { RubberBandDrag.cancelAbandoned(session, lane: nil) }
+                            }
                             .simultaneousGesture(SpatialTapGesture().onEnded { e in
+                                guard RubberBandDrag.mayTap(session) else { return }
                                 if session.activeTool(.tracks) == .marquee {
-                                    guard !session.touchScrollActive, !session.touchPinchActive, !PressDown.multiTouched else { return }
                                     session.tapTracksMarquee(atBeat: max(0, map.beat(at: e.location.x)))
                                 } else {
+                                    session.arrangeScroll.preservesSelectionViewport = false
                                     session.selectedRegionID = nil; session.tracksMarquee = nil
                                 }
                             })
@@ -722,15 +738,11 @@ struct TracksAreaView: View {
                             }
                             .midiFileDropChoice(.space)
                     }
-                    // Content space for the drag-select (x from the lanes' left, y from the first
-                    // lane's top, unaffected by scrolling) and the box itself, drawn above the
-                    // lanes only while a drag is on; it takes no touches.
-                    // Keep the original named page-space origin for selection and edge scrolling.
-                    // The expanded lane is the same real content shifted by its earlier start.
+                    // The box follows the song content; gestures below read the stationary
+                    // editing viewport instead, not this moving or overscanned page.
                     .fixedSize(horizontal: false, vertical: true)
                     .offset(x: -backdropLeading)
                     .frame(width: nominalPageWidth, alignment: .topLeading)
-                    .coordinateSpace(name: RubberBandDrag.space)
                     .overlay(alignment: .topLeading) {
                         RubberBandBox(startBeat: page.anchorBeat, pointsPerBeat: ppb).allowsHitTesting(false)
                     }
@@ -763,6 +775,7 @@ struct TracksAreaView: View {
                 .offset(x: -backdropLeading)
                 // Actual editing/drop viewport, not the glass's draw-only overscan.
                 .frame(width: size.width, height: max(0, size.height - rulerHeight(fit)), alignment: .topLeading)
+                .coordinateSpace(name: RubberBandDrag.space)
                 .contentShape(Rectangle()).dawMenuClip().trackDropViewport()
             }
             // Past the Song End marker: shaded over the rulers and the lanes (Model/SongEnd.swift).
@@ -802,8 +815,14 @@ struct TracksAreaView: View {
                 pinch: zoom,
                 pinchEnded: zoomEnded,
                 touchHold: { p in session.showTouchToolBubble(.tracks, at: p) },
-                touchPinch: { on in session.touchPinchActive = on },
-                touchScroll: { on in session.touchScrollActive = on },
+                touchPinch: { on in
+                    session.touchPinchActive = on
+                    if on { RubberBandDrag.interrupt(session) }
+                },
+                touchScroll: { on in
+                    session.touchScrollActive = on
+                    if on { RubberBandDrag.interrupt(session) }
+                },
                 optionScroll: { session.optionScrolled() },
                 wheel: { ClipGainWheel.take($0, window: .tracks, session: session) })
         }
@@ -866,7 +885,11 @@ private struct ArrangeFollower: View {
         Color.clear.frame(width: 0, height: 0)
             .allowsHitTesting(false)
             .onReceive(clock.playheadPosition.$value) { t in
-                if let to = catcher.scroll(for: t, on: session.followArrange, paused: !session.arrangeFollowPause.following(),
+                // Catch can resume after the ordinary grace period, but not while the actual
+                // box or marquee is being drawn, even when the finger holds still for a while.
+                let rangeActive = session.laneSelect?.pressAt == PressDown.downAt && PressDown.isDown
+                let paused = rangeActive || !session.arrangeFollowPause.following()
+                if let to = catcher.scroll(for: t, on: session.followArrange, paused: paused,
                                            scroll: session.scrollBeats, visible: visibleBeats) {
                     session.scrollBeats = to
                 }

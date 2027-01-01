@@ -1,5 +1,10 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
+#if canImport(Atomics)
+import Atomics
+#elseif os(Linux) && canImport(Synchronization)
+import Synchronization
+#endif
 
 // MARK: - The DAW's own MIDI track player
 //
@@ -371,6 +376,32 @@ final class BeatEventRing {
     }
 }
 
+/// A cheap idle check for a main → render mailbox. Its payload still lives under
+/// its existing try-lock; the writer and consumer change the flag only under that
+/// lock, so a concurrent write cannot be erased by a drain. Older portable Swift
+/// test toolchains without atomics keep the original try-lock behaviour.
+final class RenderMailboxFlag {
+    #if canImport(Atomics)
+    private let pending = ManagedAtomic<Bool>(false)
+    #elseif os(Linux) && canImport(Synchronization)
+    private let pending = Atomic<Bool>(false)
+    #endif
+
+    @inline(__always) var mayHaveWork: Bool {
+        #if canImport(Atomics) || (os(Linux) && canImport(Synchronization))
+        return pending.load(ordering: .acquiring)
+        #else
+        return true
+        #endif
+    }
+
+    @inline(__always) func set(_ value: Bool) {
+        #if canImport(Atomics) || (os(Linux) && canImport(Synchronization))
+        pending.store(value, ordering: .releasing)
+        #endif
+    }
+}
+
 /// Fixed-size ring of piano roll auditions, main → audio (Nov 6). The piano roll plays
 /// a note it moves, transposes, draws or stamps on THAT note's track, straight to the instrument:
 /// not through the MIDI input ring (which goes to the armed / selected track, through Scale Lock,
@@ -387,6 +418,7 @@ final class AuditionRing {
     // Only the final desired state of a pitch can reach a block. A short preview that
     // finished before an inactive/blocked player next renders must never replay later.
     // In particular, a queued on+off at frame zero must not become off+on in MIDI sorting.
+    private let work = RenderMailboxFlag()
     private var pendingIndex = [Int](repeating: -1, count: 128)
     private var wanted = [Bool](repeating: false, count: 128)
 
@@ -412,7 +444,7 @@ final class AuditionRing {
     /// Main thread.
     func push(pitch: Int, velocity: Int) {
         let p = max(0, min(127, pitch)), v = max(0, min(127, velocity))
-        lock.withLock { pushLocked(pitch: p, velocity: v) }
+        lock.withLock { pushLocked(pitch: p, velocity: v); work.set(true) }
     }
 
     /// Main thread, edit/focus cancellation. Changes only audition notes, never the
@@ -421,12 +453,13 @@ final class AuditionRing {
     func cancel() {
         lock.withLock {
             for p in 0..<128 where wanted[p] { pushLocked(pitch: p, velocity: 0) }
+            work.set(count > 0)
         }
     }
 
     /// Audio thread: try-lock; at most `limit` events (the rest wait for the next block).
     @inline(__always) func drain(limit: Int, _ body: (Item) -> Void) {
-        guard lock.tryLock() else { return }
+        guard limit > 0, work.mayHaveWork, lock.tryLock() else { return }
         var n = 0
         while count > 0 && n < limit {
             let item = items[head]
@@ -436,6 +469,7 @@ final class AuditionRing {
             count -= 1
             n += 1
         }
+        work.set(count > 0)
         lock.unlock()
     }
 }
@@ -537,6 +571,7 @@ final class MIDIPreviewSlot {
     /// Main thread: what the player should play next (nil = stop), and whether that is news.
     private var pending: MIDIPreviewPlayback? = nil
     private var hasNews = false
+    private let work = RenderMailboxFlag()
     /// The clip the player took last (written by the render thread under the lock).
     private var taken: ObjectIdentifier? = nil
     /// Main thread: every clip handed over that the player could still be holding.
@@ -551,18 +586,20 @@ final class MIDIPreviewSlot {
             if let playback { kept.append(playback) }
             // A clip neither waiting nor being played can't be picked up any more: let it go here.
             kept.removeAll { $0 !== pending && ObjectIdentifier($0) != taken }
+            work.set(true)
         }
     }
 
     /// Render thread. A new clip (or a stop) since the last call: `body` gets it, unretained
     /// past the call (the main thread keeps it alive while it is the one taken).
     @inline(__always) func take(_ body: (MIDIPreviewPlayback?) -> Void) {
-        guard lock.tryLock() else { return }
+        guard work.mayHaveWork, lock.tryLock() else { return }
         if hasNews {
             hasNews = false
             taken = pending.map(ObjectIdentifier.init)
             body(pending)
         }
+        work.set(false)
         lock.unlock()
     }
 }
@@ -651,7 +688,7 @@ final class MidiTrackPlayer {
 
     /// A live key other than `except` is sounding this pitch (Scale Lock's "taken" side).
     @inline(__always) private func liveSounding(_ pitch: Int, except: Int) -> Bool {
-        for k in liveHeld.entries.indices where k != except && liveHeld.contains(k) && Int(liveHeld.entries[k].mapped) == pitch { return true }
+        for k in liveHeld.usedSlots where k != except && liveHeld.contains(k) && Int(liveHeld.entries[k].mapped) == pitch { return true }
         return false
     }
 
@@ -830,6 +867,7 @@ final class MidiTrackPlayer {
     }
 
     @inline(__always) private func finishRecordCycleBlock(frames: Int, host: HostTiming, framesPerBeat: Double) {
+        guard recordCycleRun != nil || recordCycleLap != nil else { return }
         let end = host.midiRecordPosition(frame: max(0, frames - 1), framesPerBeat: framesPerBeat)
         guard let lap = end.lap else { recordCycleRun = nil; recordCycleLap = nil; return }
         // Non-target and silent players must never produce recurring recording
@@ -931,7 +969,7 @@ final class MidiTrackPlayer {
         let b1 = framesPerBeat > 0 ? b0 + Double(frames) / framesPerBeat : b0
         let push = host.recording && host.punchInBeat.isFinite
         if !push || b1 > host.punchOutBeat || b0 < host.punchInBeat {
-            for i in punchHeld.entries.indices where punchHeld.contains(i) {
+            for i in punchHeld.usedSlots where punchHeld.contains(i) {
                 let entry = punchHeld.entries[i], off = entry.event.releaseEvent()
                 if push { recordRing.push(beat: host.punchOutBeat, status: off.b0, data1: off.b1, data2: off.b2,
                                           port: off.port, umpWord0: off.umpWord0, umpWord1: off.umpWord1, sourceKey: entry.key) }
@@ -1119,7 +1157,7 @@ final class MidiTrackPlayer {
 
     @inline(__always) private func deliverChased(_ out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>,
                                                 _ n: inout Int, capacity: Int, chaseScratch: MIDIActiveTable) {
-        for i in chaseScratch.entries.indices where chaseScratch.contains(i) && chaseScratch.entries[i].count > 0 {
+        for i in chaseScratch.usedSlots where chaseScratch.contains(i) && chaseScratch.entries[i].count > 0 {
             let entry = chaseScratch.entries[i]
             guard let slot = planHeld.acquire(entry.key) else { continue }
             planHeld.copyValue(entry, at: slot)
@@ -1167,7 +1205,7 @@ final class MidiTrackPlayer {
         guard planHeld.active > 0 else { return }
         chaseScratch.clear()
         for i in 0..<min(cursor, events.count) { countNote(events[i], in: chaseScratch) }
-        for i in planHeld.entries.indices where planHeld.contains(i) {
+        for i in planHeld.usedSlots where planHeld.contains(i) {
             let entry = planHeld.entries[i]
             let held = chaseScratch.find(entry.key).map { chaseScratch.entries[$0].count } ?? 0
             if entry.count > held {
@@ -1182,7 +1220,7 @@ final class MidiTrackPlayer {
     @inline(__always) private func releasePlan(_ out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, _ n: inout Int, capacity: Int, frame: Int,
                                                reset: Bool = true) {
         if planHeld.active > 0 {
-            for i in planHeld.entries.indices where planHeld.contains(i) && planHeld.entries[i].count > 0 {
+            for i in planHeld.usedSlots where planHeld.contains(i) && planHeld.entries[i].count > 0 {
                 emit(out, &n, capacity: capacity, frame: frame, event: planHeld.entries[i].event.releaseEvent())
             }
             planHeld.clear()
@@ -1192,7 +1230,7 @@ final class MidiTrackPlayer {
         if planBendOff { emit(out, &n, capacity: capacity, frame: frame, 0xE0, 0, 64); planBendOff = false }
         if planPressureOn { emit(out, &n, capacity: capacity, frame: frame, 0xD0, 0, 0); planPressureOn = false }
         if nativeResets.active > 0 {
-            for i in nativeResets.entries.indices where nativeResets.contains(i) {
+            for i in nativeResets.usedSlots where nativeResets.contains(i) {
                 emit(out, &n, capacity: capacity, frame: frame, event: nativeResets.entries[i].event)
             }
             nativeResets.clear()
@@ -1270,7 +1308,7 @@ final class MidiTrackPlayer {
     @inline(__always) private func releaseLive(_ out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, _ n: inout Int, capacity: Int, frame: Int,
                                                matching address: MIDINoteAddress? = nil) {
         guard liveHeld.active > 0 else { return }
-        for i in liveHeld.entries.indices where liveHeld.contains(i) {
+        for i in liveHeld.usedSlots where liveHeld.contains(i) {
             let entry = liveHeld.entries[i]
             if let address {
                 // Address is from the incoming channel mode message. Compare the
@@ -1468,7 +1506,7 @@ final class MidiTrackPlayer {
     @inline(__always) private func resetPreviewControllers(_ out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>,
                                                           _ n: inout Int, capacity: Int, frame: Int) {
         guard let resets = previewPlayback?.takeUnretainedValue().nativeResets, resets.active > 0 else { return }
-        for i in resets.entries.indices where resets.contains(i) {
+        for i in resets.usedSlots where resets.contains(i) {
             emit(out, &n, capacity: capacity, frame: frame, event: resets.entries[i].event)
         }
         resets.clear()
@@ -1477,7 +1515,7 @@ final class MidiTrackPlayer {
     /// Audio thread. Every note the preview holds, off.
     @inline(__always) private func releasePreview(_ out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, _ n: inout Int, capacity: Int, frame: Int) {
         if let held = previewPlayback?.takeUnretainedValue().nativeHeld, held.active > 0 {
-            for i in held.entries.indices where held.contains(i) && held.entries[i].output >= 0 {
+            for i in held.usedSlots where held.contains(i) && held.entries[i].output >= 0 {
                 emit(out, &n, capacity: capacity, frame: frame, event: held.entries[i].event.releaseEvent())
             }
             held.clear()

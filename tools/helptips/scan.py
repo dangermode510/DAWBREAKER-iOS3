@@ -1,7 +1,7 @@
 # Lists what the app asks the help words for, as Swift arrays for main.swift:
-#   tagNames     every .helpTag("…") and AltIconKey / shell key name: "…" (a name with a live
+#   tagNames     every .helpTip("…") and AltIconKey / shell key name: "…" (a name with a live
 #                part, "Undo \(…)", is listed up to it)
-#   windowNames  every HelpButton(window: "…")
+#   windowNames  every .helpWindow("…")
 #   shortcutRows every row name in UI/Shortcuts.swift's ShortcutTable.defaults
 import os, re, sys
 
@@ -14,13 +14,13 @@ for root, _, files in os.walk(app):
             continue
         path = os.path.join(root, f)
         text = open(path, encoding='utf-8').read()
-        for m in re.finditer(r'\.helpTag\(([^\n]*)\)', text):
+        for m in re.finditer(r'\.helpTip\(([^\n]*)\)', text):
             for lit in re.findall(r'"((?:[^"\\]|\\.)*)"', m.group(1)):
                 if lit.strip():
                     tags.add(lit.strip())
-        for m in re.finditer(r'HelpButton\(window:\s*"([^"]+)"', text):
+        for m in re.finditer(r'\.helpWindow\(\s*"([^"]+)"', text):
             windows.add(m.group(1))
-        # Keys that carry .helpTag(name) inside their own definition (AltIconKey, the shell's
+        # Keys that carry .helpTip(name) inside their own definition (AltIconKey, the shell's
         # key / nudge helpers in UI/AltShell.swift).
         if f in ('AltShell.swift', 'TracksAreaView.swift'):
             for line in text.splitlines():

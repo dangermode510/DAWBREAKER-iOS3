@@ -489,16 +489,10 @@ final class AppSettings: ObservableObject {
     /// Request non-mixing audio focus; opt out for reference audio in other apps.
     @Published var exclusiveAudioFocus: Bool { didSet { save("exclusiveAudioFocus", exclusiveAudioFocus) } }
     @Published var softwareMonitoring: Bool { didSet { save("softwareMonitoring", softwareMonitoring) } }
-    /// Control room output only; stored on this device, never inside a song.
-    @Published var spaces: SpacesSettings {
-        didSet {
-            // A brightness drag saves only the small preference record, never a large collection
-            // of measured response points on every slider step.
-            var preferences = spaces
-            preferences.measurements = []
-            if let data = try? JSONEncoder().encode(preferences) { save("spaces", data) }
-        }
-    }
+    /// The former device-wide control-room monitor has no UI. Retain its decoded legacy
+    /// readings and choices, but never apply a hidden headphone/room correction. SPACES
+    /// Audio FX inserts carry their own project state and remain fully editable.
+    let spaces: SpacesSettings
     // Audio › Input Monitoring (Model/InputMonitoring.swift)
     /// Monitor even when the output is the iPad's own speaker (off: monitoring is held there).
     @Published var monitorThroughSpeaker: Bool { didSet { save("monitorThroughSpeaker", monitorThroughSpeaker) } }
@@ -567,9 +561,6 @@ final class AppSettings: ObservableObject {
     @Published var cmdReadout: Bool { didSet { save("cmdReadout", cmdReadout); CmdReadout.shared.on = cmdReadout } }
     /// Settings › General › Smoothness › Lag Finder (UI/LagFinder.swift): off by default.
     @Published var lagFinder: Bool { didSet { save("lagFinder", lagFinder) } }
-    /// Settings › App › View › Help Tags (UI/HelpTip.swift): a key's help shows while the pointer
-    /// rests on it. On by default; the ? keys work either way.
-    @Published var helpTags: Bool { didSet { save("helpTags", helpTags) } }
     /// Settings › App › View › Audio Edits (Model/ClipZeroCrossing.swift): off by default.
     @Published var snapToZeroCrossings: Bool { didSet { save("snapToZeroCrossings", snapToZeroCrossings) } }
     // Export (Export Mix window, the Projects deck's DUB): WAV 24-bit at the project rate by default.
@@ -592,10 +583,6 @@ final class AppSettings: ObservableObject {
     @Published var immersiveHeadTracking: Bool { didSet { save("immersiveHeadTracking", immersiveHeadTracking) } }
     @Published var immersiveExport: ImmersiveExportOptions {
         didSet { if let data = try? JSONEncoder().encode(immersiveExport) { save("immersiveExport", data) } }
-    }
-    /// Chord Assist (Model/ChordAssistSuggest.swift): the piano roll's Next Chord bubble.
-    @Published var chordAssist: ChordAssistOptions {
-        didSet { if let data = try? JSONEncoder().encode(chordAssist) { save("chordAssist", data) } }
     }
 
     private init() {
@@ -623,7 +610,7 @@ final class AppSettings: ObservableObject {
             .flatMap { try? JSONDecoder().decode(SpacesSettings.self, from: $0) } ?? SpacesSettings()
         loadedSpaces.measurements = (d.data(forKey: AppSettings.prefix + "spacesMeasurements"))
             .flatMap { try? JSONDecoder().decode([SpacesMeasurement].self, from: $0) } ?? loadedSpaces.measurements
-        spaces = loadedSpaces
+        spaces = loadedSpaces.retiredDeviceMonitorState
         monitorThroughSpeaker = bool("monitorThroughSpeaker", false)
         feedbackProtection = bool("feedbackProtection", true)
         lowLatencyMode = bool("lowLatencyMode", false)
@@ -666,7 +653,6 @@ final class AppSettings: ObservableObject {
         rightClickAudioTool = rightTool("rightClickAudioTool", .audioEditor)
         lagFinder = bool("lagFinder", false)
         snapToZeroCrossings = bool("snapToZeroCrossings", false)
-        helpTags = bool("helpTags", true)
         exportOptions = (d.data(forKey: AppSettings.prefix + "exportOptions")).flatMap { try? JSONDecoder().decode(ExportOptions.self, from: $0) } ?? ExportOptions()
         autoCrossfadeMs = min(max(double("autoCrossfadeMs", 0), 0), 50)
         shortcutOverrides = (d.data(forKey: AppSettings.prefix + "shortcutOverrides")).flatMap { try? JSONDecoder().decode([String: KeyChord].self, from: $0) } ?? [:]
@@ -674,7 +660,6 @@ final class AppSettings: ObservableObject {
         immersiveMonitor = ImmersiveMonitor(rawValue: string("immersiveMonitor", "")) ?? .binaural
         immersiveHeadTracking = bool("immersiveHeadTracking", false)
         immersiveExport = (d.data(forKey: AppSettings.prefix + "immersiveExport")).flatMap { try? JSONDecoder().decode(ImmersiveExportOptions.self, from: $0) } ?? ImmersiveExportOptions()
-        chordAssist = (d.data(forKey: AppSettings.prefix + "chordAssist")).flatMap { try? JSONDecoder().decode(ChordAssistOptions.self, from: $0) } ?? ChordAssistOptions()
         if d.data(forKey: AppSettings.prefix + "spacesMeasurements") == nil && !spaces.measurements.isEmpty {
             persistSpacesMeasurements()
         }
@@ -699,8 +684,8 @@ final class AppSettings: ObservableObject {
         }
     }
 
-    /// Called only after importing or deleting a Spaces measurement, not on every control move.
-    func persistSpacesMeasurements() {
+    /// Migrates measurements saved inline by older versions; the legacy preferences remain intact.
+    private func persistSpacesMeasurements() {
         if let data = try? JSONEncoder().encode(spaces.measurements) { save("spacesMeasurements", data) }
     }
 

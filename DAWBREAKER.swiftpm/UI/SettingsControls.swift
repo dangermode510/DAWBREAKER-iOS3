@@ -52,6 +52,7 @@ struct SettingsSection<Content: View>: View {
             if let header {
                 Text(header.uppercased()).font(.system(size: 12, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
                     .padding(.leading, 14)
+                    .helpInfo(header, text: footer)
             }
             VStack(spacing: 0) { content() }
                 .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Hardware.control))
@@ -118,6 +119,7 @@ struct SettingsRow<Trailing: View>: View {
                     .lineLimit(compact ? nil : 2)
             }
         }
+        .helpInfo(title, text: subtitle)
     }
 }
 

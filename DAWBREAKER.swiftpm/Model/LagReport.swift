@@ -22,12 +22,15 @@ enum LagPart: Int, CaseIterable {
     case meters
     /// Audio waveforms drawn (Tracks area clips, the audio editor).
     case waveforms
+    /// Collecting exact live plug-in state for save/autosave (not audio DSP).
+    case pluginState
 
     var title: String {
         switch self {
         case .clock: return "Display clock"
         case .meters: return "Meters"
         case .waveforms: return "Waveforms"
+        case .pluginState: return "Plug-in state (save)"
         }
     }
 }

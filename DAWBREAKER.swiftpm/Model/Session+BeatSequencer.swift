@@ -1272,6 +1272,23 @@ extension Session {
         selectedRegionIDs = [clipID]
         selectedRegionID = clipID
         editorOpen = true
+        // Wait for the piano roll's own measured grid width; the arrangement width and the
+        // sequencer window's two-bar default do not describe the editor on this device.
+        sequencerRollFit = SequencerRollFit(trackID: rowID, clipID: clipID)
+    }
+
+    /// Consume only when the selected, still-existing MIDI clip has a usable editor width.
+    /// A late layout from some other track, a hidden editor, or a zero-width measurement must
+    /// never steal the request or reset that track's own zoom.
+    func consumeSequencerRollFit(trackID: UUID, clipID: UUID, gridWidth: Double,
+                                rightInset: Double, maxPointsPerBeat: Double) -> SequencerRollFit.Viewport? {
+        guard let request = sequencerRollFit, request.matches(trackID: trackID, clipID: clipID),
+              editorOpen, editorTrackID == trackID, selectedRegionID == clipID,
+              let clip = project.track(trackID)?.region(clipID), clip.kind == .midi,
+              let viewport = SequencerRollFit.viewport(start: clip.startBeats, length: clip.lengthBeats,
+                    gridWidth: gridWidth, rightInset: rightInset, maxPointsPerBeat: maxPointsPerBeat) else { return nil }
+        sequencerRollFit = nil
+        return viewport
     }
 
     /// Remove Lane: the lane's track goes (one undo step). A lane that made clips leaves the stack

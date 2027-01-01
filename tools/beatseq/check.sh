@@ -279,6 +279,8 @@ for outer_width, opened in itertools.product((190, 240, 280, 320, 360, 390, 568,
     count += 1
 print(f"sequencer Half Time face key: {count} compact/docked width cases; fixed touch target, state and action wiring verified")
 PYTEST
-"$swiftc" -O "$work/stubs.swift" "$app/Model/BeatGrid.swift" "$app/Model/StepSequencerRows.swift" \
+# Compile the actual viewport/request model alongside the real print and pattern code.
+{ echo 'import Foundation'; awk '/^struct SequencerRollFit:/,/^}/' "$app/Model/Snap.swift"; } > "$work/rollfit.swift"
+"$swiftc" -O "$work/rollfit.swift" "$work/stubs.swift" "$app/Model/BeatGrid.swift" "$app/Model/StepSequencerRows.swift" \
   "$app/Tests/BeatGridSelfTest.swift" "$app/Tests/StepSequencerRowsSelfTest.swift" "$work/main.swift" -o "$work/seq"
 "$work/seq"

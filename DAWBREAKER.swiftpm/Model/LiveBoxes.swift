@@ -156,7 +156,13 @@ final class ArrangeScroll: ObservableObject {
     private(set) var handMoves = 0
     /// When the last hand scroll / zoom step landed (system uptime), glides included.
     private(set) var lastHandMoveAt: TimeInterval = 0
-    func handMoved() { handMoves &+= 1; lastHandMoveAt = ProcessInfo.processInfo.systemUptime }
+    /// A region group selection may change window layout asynchronously. Keep the visible
+    /// rows where the user picked them; a later manual scroll or explicit navigation releases it.
+    var preservesSelectionViewport = false
+    func handMoved() {
+        preservesSelectionViewport = false
+        handMoves &+= 1; lastHandMoveAt = ProcessInfo.processInfo.systemUptime
+    }
     var secondsSinceHandMove: Double { ProcessInfo.processInfo.systemUptime - lastHandMoveAt }
     /// The height of the part of the Tracks area that shows rows (under the ruler), set by the
     /// Tracks area when it is laid out. Not published.

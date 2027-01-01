@@ -59,7 +59,7 @@ enum SelfTest {
     /// What the self-test cannot check, because it needs a screen, ears or hands. These are
     /// listed in Settings next to the result so they are tested by a person on the iPad.
     static let manualChecks: [String] = [
-        "Help bubbles: with a trackpad or mouse, rest the pointer on Cycle, Pointer and the Mixer key: after a beat a bubble says what each does with its keys, and the next key along shows its bubble at once; pressing a key hides it; Settings › View › Help Tags Off stops them. Tap the ? on a plug-in window (stock and another developer's), the Step Sequencer, Quick Track, the Library and the Inspector: the bubble sits under the ?, never cut off by the window, and the next tap anywhere closes it; check Precision Dark and Spatial",
+        "Contextual Help: start with ? off and hover Cycle, Pointer and a plug-in title (no tips). Turn on the top-bar ?: hover these controls and the Mixer, Step Sequencer, Quick Track, Library and Inspector titles for their real words and shortcuts. Tap a supported target on touch to inspect without invoking the control. Toggle ? off while a tip is pending or pinned: it goes immediately. Confirm no scattered DAWBREAKER help badges, narrow toolbar clipping or interference with normal gestures; check Precision Dark and Spatial",
         "Get Started: delete the app (or Settings › General › Get Started › START), open a project: the Get Started card slides up above the bottom bar, the Tracks area gives way (nothing covered), and the step's part of the screen has an accent ring that takes no touches; Next / Back move, the chapter menu jumps, each step opens the windows it talks about; Try it on an instrument adds a track with it, on a 500-series module puts it in the Efx Rack; End the tour: the windows that were open before come back; it never opens by itself again, and RESUME in Settings picks up at the same step; check both Classic and Alternate",
         "AUv3 controls reach the sound: load an AUv3 effect (e.g. a delay) in Quick Track Audio FX, play audio, turn a knob on its card: the sound changes and the plug-in's own window shows the new value; open its window › Controls: the same knob there changes the sound too",
         "AUv3 automation: on that track pick LATCH, press Play and turn the card's knob: a lane appears named after the plug-in and the knob (not au.12); switch to READ and play again: the sound follows the lane; the lane menu lists the AUv3's controls",
@@ -647,7 +647,7 @@ enum SelfTest {
             Stage("TrackPlayback") { check in TrackPlaybackSelfTest.run(check) },
             Stage("MasterPitch") { check in MasterPitchModelSelfTest.run(check) },
             Stage("RegionQuantize") { check in RegionQuantizeSelfTest.run(check) },
-            Stage("ClipTrim") { check in ClipTrimSelfTest.run(check) },
+            Stage("ClipTrim") { check in ClipTrimSelfTest.run(check); midiGroupTrimRegressions(check) },
             Stage("VelocityParity") { check in VelocityParitySelfTest.run(check) },
             Stage("VelocityColours") { check in VelocityColoursSelfTest.run(check) },
             Stage("PluginControls") { check in PluginControlsSelfTest.run(check) },
@@ -659,8 +659,8 @@ enum SelfTest {
             Stage("MixerFolder") { check in MixerFolderSelfTest.run(check) },
             Stage("GhostNotes") { check in GhostNotesSelfTest.run(check) },
             Stage("RollJoin") { check in RollJoinSelfTest.run(check) },
-            Stage("ChordAssist") { check in ChordAssistSelfTest.run(check) },
-            Stage("chordAssistSession") { check in chordAssistSessionRegressions(check) },
+            Stage("ChordTheory") { check in ChordTheorySelfTest.run(check) },
+            Stage("ChordTools") { check in chordToolsSessionRegressions(check) },
             Stage("rollJoinSession") { check in rollJoinSessionRegressions(check) },
             Stage("midiLearn") { check in midiLearnRegressions(check) },
             Stage("transportButton") { check in transportButtonRegressions(check) },
@@ -1979,6 +1979,8 @@ enum SelfTest {
         // opened windows under it); the lift does, to the track of the top-left clip it touched.
         s.select(s.project.master.id)
         let focusBefore = s.selectedChannelID
+        s.scrollBeats = 8; s.scrollY = 56
+        let scrollBefore = (s.scrollBeats, s.scrollY)
         s.updateRubberBand(RubberBand(startBeat: 1, endBeat: 3, startY: 0, endY: 1_000_000), keeping: [])
         let lead = s.rubberBandLead
         let heldDuringDrag = s.selectedChannelID == focusBefore && lead != nil
@@ -1987,6 +1989,17 @@ enum SelfTest {
         check(heldDuringDrag && s.rubberBandLead == nil
               && (!AppSettings.shared.selectTrackOnRegionSelection || s.selectedChannelID == leadTrack),
               "R DRAG-SELECT: the box must leave the focused track alone until the finger lifts, then focus the first clip's track")
+        check(s.arrangeScroll.preservesSelectionViewport && s.scrollBeats == scrollBefore.0 && s.scrollY == scrollBefore.1,
+              "R DRAG-SELECT: picking a group does not reveal the new focus or scroll either axis")
+        s.selectRegionForTap(r1.id)
+        s.toggleRegionInSelection(r3.id)
+        check(s.selectedRegionIDs == [r1.id, r3.id] && s.selectedRegionID == r3.id &&
+              s.arrangeScroll.preservesSelectionViewport && s.scrollBeats == scrollBefore.0 && s.scrollY == scrollBefore.1,
+              "R DRAG-SELECT: additive picks across tracks preserve both scroll axes")
+        s.selectRegionForTap(r2.id)
+        s.cancelRubberBand(restoring: [r1.id, r3.id], primary: r3.id)
+        check(s.selectedRegionIDs == [r1.id, r3.id] && s.selectedRegionID == r3.id,
+              "R DRAG-SELECT: interrupting a box restores the exact group and its primary clip")
         s.selectedRegionIDs = [r1.id, r3.id]; s.selectedRegionID = r1.id
         check(s.groupSelection(containing: r1.id) == [r1.id, r3.id] && s.groupSelection(containing: r2.id) == nil,
               "R DRAG-SELECT: only a region inside the selection drags the group")

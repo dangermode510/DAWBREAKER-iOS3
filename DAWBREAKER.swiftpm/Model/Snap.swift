@@ -93,6 +93,42 @@ enum ZoomKeyAnchor {
     }
 }
 
+/// A one-shot request from the sequencer's Make Clips / Roll / Update commands. Identity is
+/// per opening (even Update of the same clip), not saved or part of project undo.
+struct SequencerRollFit: Equatable {
+    let trackID: UUID
+    let clipID: UUID
+    let token = UUID()
+
+    func matches(trackID: UUID, clipID: UUID) -> Bool {
+        self.trackID == trackID && self.clipID == clipID
+    }
+
+    struct Viewport: Equatable {
+        let scrollBeats: Double
+        let pointsPerBeat: Double
+    }
+
+    /// Fit the whole *actual clip*, including silent steps at either end. Use measured grid
+    /// width, not a screen size or a fixed bar count. Leave the vertical slider unobscured.
+    /// The ordinary zoom-out floor must not clip unusually long/dotted patterns.
+    static func viewport(start: Double, length: Double, gridWidth: Double, rightInset: Double,
+                         maxPointsPerBeat: Double) -> Viewport? {
+        guard start.isFinite, start >= 0, length.isFinite, length > 0,
+              gridWidth.isFinite, rightInset.isFinite, rightInset >= 0,
+              gridWidth > rightInset, maxPointsPerBeat.isFinite, maxPointsPerBeat > 0 else { return nil }
+        let scale = min(maxPointsPerBeat, (gridWidth - rightInset) / length)
+        guard scale.isFinite, scale > 0 else { return nil }
+        return Viewport(scrollBeats: start, pointsPerBeat: scale)
+    }
+
+    /// If fitting a long clip takes us below the normal zoom floor, a manual zoom can still
+    /// step in smoothly instead of jumping to that floor. Once above it the normal rule resumes.
+    static func manualZoom(_ old: Double, factor: Double, minimum: Double, maximum: Double) -> Double {
+        min(maximum, max(min(minimum, old), old * factor))
+    }
+}
+
 /// A hand scroll during playback holds Follow off for `hold` seconds after the last scroll step;
 /// then the view catches the playhead again. Not observed (a scroll step must not redraw anything).
 final class FollowPause {

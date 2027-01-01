@@ -10,7 +10,7 @@ import UIKit
 // Settings, and an ✕ to close (or tap outside it, or Esc / ⌘W). A sidebar picks the page; the
 // page scrolls on the right.
 //
-//   App Settings     General · Audio · Recording · MIDI · Chord Assist · Automation · View
+//   App Settings     General · Audio · Recording · MIDI · Automation · View
 //                    (kept on this iPad for every project: Model/Settings.swift AppSettings)
 //   Project Settings General · Audio · Recording · Flex · Synchronization · Metronome · Tuning
 //                    (saved inside the project: Project.settings, changed with
@@ -27,7 +27,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
 }
 
 enum AppSettingsPage: String, CaseIterable, Identifiable {
-    case appearance = "Appearance", general = "General", audio = "Audio", recording = "Recording", midi = "MIDI", chordAssist = "Chord Assist", automation = "Automation", view = "View", shortcuts = "Shortcuts", ai = "AI Models"
+    case appearance = "Appearance", general = "General", audio = "Audio", recording = "Recording", midi = "MIDI", automation = "Automation", view = "View", shortcuts = "Shortcuts", ai = "AI Models"
     var id: String { rawValue }
     var icon: String {
         switch self {
@@ -37,7 +37,6 @@ enum AppSettingsPage: String, CaseIterable, Identifiable {
         case .audio: return "speaker.wave.2"
         case .recording: return "record.circle"
         case .midi: return "pianokeys"
-        case .chordAssist: return "sparkles"
         case .automation: return "point.topleft.down.curvedto.point.bottomright.up"
         case .view: return "eye"
         case .ai: return "brain"
@@ -141,6 +140,7 @@ struct SettingsWindow: View {
                 Text("Settings").font(.system(size: 20, weight: .bold)).foregroundStyle(Hardware.textPrimary)
                     .padding(.leading, 14).padding(.trailing, 18)
                     .accessibilityAddTraits(.isHeader)
+                    .helpTip("Settings")
             }
             SettingsSegments(options: SettingsTab.allCases.map(\.rawValue), selected: tab.rawValue, width: compact ? nil : 360) { t in
                 Motion.run(.page) { tab = SettingsTab(rawValue: t) ?? .app }
@@ -247,7 +247,6 @@ struct SettingsWindow: View {
                     case .audio: AppAudioPane()
                     case .recording: AppRecordingPane()
                     case .midi: AppMIDIPane()
-                    case .chordAssist: AppChordAssistPane()
                     case .automation: AppAutomationPane()
                     case .appearance: AppAppearancePane()
                     case .view: AppViewPane()

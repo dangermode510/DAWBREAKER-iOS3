@@ -74,8 +74,9 @@ final class DisplayClock: ObservableObject {
     // Display health is diagnostic; count every late tick, publish their sum with the existing
     // one-second health cadence rather than triggering a global observable update during a stall.
     private var pendingRenderDrops = 0
-    private var channelMeters: [UUID: ChannelMeter] = [:]
-    private var moduleMeters: [UUID: ModuleMeter] = [:]
+    private var channelMeters = MeterObjectCache<ChannelMeter>()
+    private var moduleMeters = MeterObjectCache<ModuleMeter>()
+    private var meterGeneration = -1
     /// Meter pace (MeterPace): the tick count, and the next meter's turn.
     private var frame = 0
     private var nextPhase = 0
@@ -116,19 +117,30 @@ final class DisplayClock: ObservableObject {
     }
 
     func meter(_ channelID: UUID) -> ChannelMeter {
-        if let m = channelMeters[channelID] { return m }
-        let m = ChannelMeter()
-        m.phase = nextPhase; nextPhase &+= 1
-        channelMeters[channelID] = m
-        return m
+        let phase = nextPhase
+        var made = false
+        let retaining = engine.telemetryIdentity.channels.contains(channelID)
+        let meter = channelMeters.value(channelID, retaining: retaining) {
+            made = true
+            let m = ChannelMeter()
+            m.phase = phase
+            return m
+        }
+        if made { nextPhase &+= 1 }
+        return meter
     }
 
     func meter(module instanceID: UUID) -> ModuleMeter {
-        if let m = moduleMeters[instanceID] { return m }
-        let m = ModuleMeter()
-        m.phase = nextPhase; nextPhase &+= 1
-        moduleMeters[instanceID] = m
-        return m
+        let phase = nextPhase
+        var made = false
+        let meter = moduleMeters.value(instanceID, retaining: false) {
+            made = true
+            let m = ModuleMeter()
+            m.phase = phase
+            return m
+        }
+        if made { nextPhase &+= 1 }
+        return meter
     }
 
     func start() {
@@ -169,6 +181,11 @@ final class DisplayClock: ObservableObject {
             lastTick = 0
             link?.preferredFrameRateRange = Self.fullRange
         }
+    }
+
+    private func pruneMeterIdentities() {
+        channelMeters.prune(retaining: engine.telemetryIdentity.channels)
+        moduleMeters.prune(retaining: [])
     }
 
     private var lastFeedbackTrips: UInt32 = 0
@@ -215,6 +232,10 @@ final class DisplayClock: ObservableObject {
         }
 
         let fresh = engine.fetchTelemetry()
+        if meterGeneration != engine.telemetryIdentity.generation {
+            meterGeneration = engine.telemetryIdentity.generation
+            pruneMeterIdentities()
+        }
         // Watchdog: the audio thread publishes every period it renders. A full second with
         // nothing means iOS stopped the device (the playhead and every meter would sit frozen
         // and Space would do nothing), so start it again, at most every two seconds.
@@ -246,9 +267,17 @@ final class DisplayClock: ObservableObject {
                 m.apply(t, dt: dt, fresh: fresh, publish: MeterPace.due(frame: frame, phase: m.phase, every: every))
                 if m.isActive { anyActive = true }
             }
-            for (id, t) in engine.publishedModules {
-                let m = meter(module: id)
-                m.apply(t, dt: dt, fresh: fresh, publish: MeterPace.due(frame: frame, phase: m.phase, every: every))
+            // No unopened/closed plug-in's meter is created or advanced here. Only live
+            // view-owned objects need ballistics; all DSP telemetry stays intact in the engine.
+            let visibleModules = moduleMeters // value snapshot: callbacks may ask for a meter
+            visibleModules.forEachLive { id, m in
+                if let t = engine.publishedModules[id] {
+                    m.apply(t, dt: dt, fresh: fresh, publish: MeterPace.due(frame: frame, phase: m.phase, every: every))
+                } else if !engine.telemetryIdentity.modules.contains(id) {
+                    // A face still leaving the screen can fall to silence instead of showing
+                    // the removed plug-in's last reading indefinitely.
+                    m.apply(ModuleTelemetry(), dt: dt, fresh: true, publish: MeterPace.due(frame: frame, phase: m.phase, every: every))
+                }
             }
             if meterStart > 0 { meterSeconds = CACurrentMediaTime() - meterStart }
         }
@@ -287,6 +316,7 @@ final class DisplayClock: ObservableObject {
             engine.refreshHealth()
             flushRenderDrops()
             engine.drainRetired()
+            pruneMeterIdentities()
             if engine.health != engineHealth.health { engineHealth.health = engine.health }
             frameWatch.publish()
         }

@@ -105,6 +105,7 @@ extension Session {
     /// area scrolls as little as it can (to the top in a one-track view), the mixer scrolls to
     /// its strip.
     func revealTrack(_ id: UUID) {
+        arrangeScroll.preservesSelectionViewport = false
         let closed = project.stackAncestorIDs(of: id).filter { project.track($0)?.stackCollapsed == true }
         if !closed.isEmpty {
             edit("Expand stack") { p in for m in closed { p.update(m) { $0.stackCollapsed = false } } }

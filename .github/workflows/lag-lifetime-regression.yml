@@ -1,0 +1,32 @@
+name: Display telemetry lifetime and nonblocking folder listing
+on:
+  push:
+    branches: [fix/telemetry-and-library-lag]
+  pull_request:
+    paths:
+      - 'DAWBREAKER.swiftpm/Audio/**'
+      - 'DAWBREAKER.swiftpm/Model/**'
+      - 'DAWBREAKER.swiftpm/UI/**'
+      - 'tools/lag-lifetime/**'
+      - 'tools/lagfinder/**'
+      - 'tools/libraryaccordion/**'
+      - 'tools/nativeuidiagnostic/**'
+      - 'tools/frame/**'
+      - '.github/workflows/lag-lifetime-regression.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  lag-lifetime:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: git rev-parse HEAD 'HEAD^{tree}' && swiftc --version
+      - run: sh tools/lag-lifetime/check.sh
+      - run: sh tools/lagfinder/check.sh
+      - run: sh tools/libraryaccordion/check.sh
+      - run: sh tools/nativeuidiagnostic/check.sh
+      - run: sh tools/frame/check.sh

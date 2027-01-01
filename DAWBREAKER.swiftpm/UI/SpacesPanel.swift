@@ -3,15 +3,12 @@ import SwiftUI
 import UniformTypeIdentifiers
 import UIKit
 
-/// The control-room monitor and the project-owned Audio FX insert share one control surface.
+/// The SPACES Audio FX insert owns this control surface.
 /// Scene art is static; there is no display link or meter polling while the panel is closed.
 struct SpacesPanel: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
-    @Environment(\.dismiss) private var dismiss
-    @EnvironmentObject private var session: Session
-    @ObservedObject private var app = AppSettings.shared
     @ObservedObject private var pluginModel: KitModel
-    private let pluginInstance: KitInstance?
+    private let pluginInstance: KitInstance
     @State private var importing = false
     @State private var importingKind = "headphone"
     @State private var importError: String?
@@ -20,25 +17,20 @@ struct SpacesPanel: View {
     @State private var hudOpen = true
     @State private var correctionOpen = false
 
-    init(instance: KitInstance? = nil) {
+    init(instance: KitInstance) {
         pluginInstance = instance
-        _pluginModel = ObservedObject(wrappedValue: instance?.model ?? KitModel(KitEffects.spaces))
+        _pluginModel = ObservedObject(wrappedValue: instance.model)
     }
 
     private var value: SpacesSettings {
-        guard let pluginInstance else { return app.spaces }
         return (pluginInstance.cache["spaces.settings"] as? SpacesSettings)
             ?? SpacesPluginState.settings(model: pluginModel)
     }
 
     private func update(_ change: (inout SpacesSettings) -> Void) {
-        if pluginInstance != nil {
-            var settings = value
-            change(&settings)
-            SpacesPluginState.update(settings, model: pluginModel)
-        } else {
-            session.spacesChanged(change)
-        }
+        var settings = value
+        change(&settings)
+        SpacesPluginState.update(settings, model: pluginModel)
     }
 
     var body: some View {
@@ -55,26 +47,18 @@ struct SpacesPanel: View {
                             SpacesHUD(room: value.room,
                                       accent: SpacesFaceplate.accent(value.room),
                                       enabled: value.enabled,
-                                      setEnabled: { on in
-                                          if pluginInstance != nil { pluginModel.set("spaces.enabled", on ? 1 : 0) }
-                                          else { update { $0.enabled = on } }
-                                      },
+                                      setEnabled: { pluginModel.set("spaces.enabled", $0 ? 1 : 0) },
                                       brightness: value.brightnessDB,
-                                      setBrightness: { db in
-                                          if pluginInstance != nil { pluginModel.set("spaces.brightness", db) }
-                                          else { update { $0.brightnessDB = db } }
-                                      },
+                                      setBrightness: { pluginModel.set("spaces.brightness", $0) },
                                       gesture: { editing in
-                                          guard pluginInstance != nil else { return }
                                           if editing { pluginModel.beginGesture() } else { pluginModel.endGesture() }
                                       },
                                       correctionActive: value.selectedCatalogProfile != nil || value.selectedMeasurement != nil,
                                       correctionOpen: $correctionOpen,
-                                      autoBypass: pluginInstance == nil ? nil : pluginModel.value("spaces.autoBypass") >= 0.5,
+                                      autoBypass: pluginModel.value("spaces.autoBypass") >= 0.5,
                                       setAutoBypass: { pluginModel.set("spaces.autoBypass", $0 ? 1 : 0) },
                                       setRoom: { room in
-                                          if pluginInstance != nil { pluginModel.set("spaces.room", Double(SpacesRoom.allCases.firstIndex(of: room) ?? 0)) }
-                                          else { update { $0.room = room } }
+                                          pluginModel.set("spaces.room", Double(SpacesRoom.allCases.firstIndex(of: room) ?? 0))
                                       },
                                       close: { Motion.run(.folder, closing: true) { hudOpen = false } })
                                 .padding(.bottom, 14)
@@ -86,10 +70,9 @@ struct SpacesPanel: View {
                         Divider()
                         correctionControls
                     }
-                    Text(pluginInstance == nil ? "LIVE MONITOR ONLY · NEVER PRINTED TO BOUNCE OR EXPORT"
-                         : (pluginModel.value("spaces.autoBypass") >= 0.5
-                            ? "AUDIO FX INSERT · BYPASSED ON EXPORT"
-                            : "AUDIO FX INSERT · PROCESSED SOUND WILL BE EXPORTED"))
+                    Text(pluginModel.value("spaces.autoBypass") >= 0.5
+                         ? "AUDIO FX INSERT · BYPASSED ON EXPORT"
+                         : "AUDIO FX INSERT · PROCESSED SOUND WILL BE EXPORTED")
                         .font(.system(size: 10, weight: .bold, design: .monospaced))
                         .foregroundStyle(Hardware.textSecondary)
                 }
@@ -101,11 +84,6 @@ struct SpacesPanel: View {
             .foregroundStyle(Hardware.textPrimary)
             .navigationTitle("SPACES")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                if pluginInstance == nil {
-                    ToolbarItem(placement: .navigationBarTrailing) { Button("Done") { dismiss() } }
-                }
-            }
             .paletteScene()
             .fileImporter(isPresented: $importing, allowedContentTypes: [.commaSeparatedText, .plainText]) { result in
                 do {
@@ -125,7 +103,6 @@ struct SpacesPanel: View {
                         state.selectedCatalogID = nil
                         state.simulatedCatalogID = nil
                     }
-                    if pluginInstance == nil { app.persistSpacesMeasurements() }
                 } catch { importError = error.localizedDescription }
             }
             .alert("Measurement could not be imported", isPresented: Binding(
@@ -236,7 +213,6 @@ struct SpacesPanel: View {
                         state.measurements.removeAll { $0.id == state.selectedMeasurementID }
                         state.selectedMeasurementID = nil
                     }
-                    if pluginInstance == nil { app.persistSpacesMeasurements() }
                 } label: { Text("REMOVE SELECTED IMPORT") }
                     .font(.system(size: 11, weight: .bold))
             }
@@ -510,7 +486,7 @@ private struct SpacesHUD: View {
     let gesture: (Bool) -> Void
     let correctionActive: Bool
     @Binding var correctionOpen: Bool
-    let autoBypass: Bool?
+    let autoBypass: Bool
     let setAutoBypass: (Bool) -> Void
     let setRoom: (SpacesRoom) -> Void
     let close: () -> Void
@@ -559,9 +535,7 @@ private struct SpacesHUD: View {
                 SpacesHUDPill(title: "Correction", on: correctionActive || correctionOpen, accent: accent) {
                     Motion.run(.folder, closing: correctionOpen) { correctionOpen.toggle() }
                 }
-                if let autoBypass {
-                    SpacesHUDPill(title: "Auto bypass", on: autoBypass, accent: accent) { setAutoBypass(!autoBypass) }
-                }
+                SpacesHUDPill(title: "Auto bypass", on: autoBypass, accent: accent) { setAutoBypass(!autoBypass) }
             }
             .padding(.horizontal, 10).padding(.bottom, 10)
         }
