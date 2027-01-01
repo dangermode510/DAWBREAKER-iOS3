@@ -18,6 +18,7 @@ final class ProjectsDeck: ObservableObject {
     /// The picked project's file, and the song as that file holds it. Nil: none picked.
     @Published private(set) var projectURL: URL?
     @Published private(set) var song: Project?
+    @Published private(set) var arrangementPreview: ProjectArrangementPreview?
     @Published private(set) var dubbing = false
     @Published private(set) var packing = false
     /// A short note on the page (dub done, empty song…), cleared after a few seconds.
@@ -49,6 +50,7 @@ final class ProjectsDeck: ObservableObject {
         // Re-read even for the same selection (rename/import/save may have changed it).
         if let preview = tapePreview(url) {
             song = preview.project
+            arrangementPreview = ProjectArrangementPreview(preview.project)
             projectURL = url
             if preview.recoverable { say("SAVED FILE UNREADABLE — OPEN TO RECOVER A BACKUP") }
         } else {
@@ -98,6 +100,7 @@ final class ProjectsDeck: ObservableObject {
     func clearSelection() {
         projectURL = nil
         song = nil
+        arrangementPreview = nil
     }
 
     /// Runs `work` now, or as soon as the dub that is rendering is written.
@@ -119,8 +122,7 @@ final class ProjectsDeck: ObservableObject {
     /// A project was deleted: if it was picked, nothing is picked.
     func forget(projectAt url: URL) {
         guard url.standardizedFileURL == projectURL?.standardizedFileURL else { return }
-        projectURL = nil
-        song = nil
+        clearSelection()
     }
 
     // MARK: Project package
