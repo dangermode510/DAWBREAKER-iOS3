@@ -97,7 +97,7 @@ rule '.onChange(of: scrollRows) { _ in
 rule 'RollGeometry.noteTap(tool: session.activeTool(.pianoRoll)) == .select(audition: true)' "only the tool that plays a tapped note plays a drag-select"
 rule 'stopSelectAudition()
 ' "take-back stops the drag-select's notes"
-rule '.onDisappear { hoverNote = nil; stopAudition(); stopSelectAudition()' "closing the roll stops the drag-select's notes"
+rule 'takeBack(restoreSelection: false)' "closing or replacing a roll stops the old drag without restoring its selection"
 rule 'selectAudition.begin()' "a new box starts empty"
 [ $fail -eq 0 ] && echo "roll select source rules OK"
 exit $fail
