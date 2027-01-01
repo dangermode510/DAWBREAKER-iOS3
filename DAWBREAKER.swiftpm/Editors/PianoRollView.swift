@@ -68,6 +68,8 @@ struct PianoRollView: View {
     @State private var regionBeat = 0.0
     /// The grid's width, for the zoom keys (they zoom around the playhead or the middle).
     @State private var gridWidth: CGFloat = 0
+    /// An exceptionally long printed pattern can fit below the ordinary manual zoom floor.
+    @State private var fittedZoomFloor = PianoRollView.minPointsPerBeat
 
     // Redraws on drag steps too (Model/GestureBox.swift).
     var body: some View { Watching(session.gesture) { let _ = LagFinder.hit(.pianoRoll); gestureBody } }
@@ -163,8 +165,20 @@ struct PianoRollView: View {
                             }
                             .onEnded { _ in trackpadScale = nil; pinchOwner.release(.swiftUI) })
                     .onContinuousHover { pointer.follow($0) }
-                    .onAppear { gridWidth = geo.size.width - keyWidth }
-                    .onChange(of: geo.size.width) { w in gridWidth = w - keyWidth }
+                    .onAppear {
+                        gridWidth = geo.size.width - keyWidth
+                        fitSequencerClip(region, gridWidth: gridWidth)
+                    }
+                    .onChange(of: geo.size.width) { w in
+                        gridWidth = w - keyWidth
+                        fitSequencerClip(region, gridWidth: gridWidth)
+                    }
+                    .onChange(of: session.sequencerRollFit) { _ in
+                        fitSequencerClip(region, gridWidth: geo.size.width - keyWidth)
+                    }
+                    .onChange(of: scope) { _ in
+                        fitSequencerClip(region, gridWidth: geo.size.width - keyWidth)
+                    }
                 }
                 .background(Hardware.windowWell)
                 // Always there; folded (its fold arrow) only its top row shows, the notes take the rest.
@@ -212,6 +226,18 @@ struct PianoRollView: View {
         }
     }
 
+    /// Fit only on explicit handoff, once the matching clip has a real grid. Subsequent
+    /// scroll, pinch, layout changes and playhead updates must not continually refit it.
+    private func fitSequencerClip(_ region: Region, gridWidth: CGFloat) {
+        guard let viewport = session.consumeSequencerRollFit(trackID: trackID, clipID: region.id,
+                gridWidth: Double(gridWidth), rightInset: 14,
+                maxPointsPerBeat: Self.maxPointsPerBeat) else { return }
+        session.rollFollowPause.scrolled()
+        scrollBeats = viewport.scrollBeats
+        fittedZoomFloor = min(Self.minPointsPerBeat, viewport.pointsPerBeat)
+        session.editorPointsPerBeat = viewport.pointsPerBeat
+    }
+
     /// Header keys that act on "the region" pick it first; the joined clips are already picked.
     private func pick(_ region: Region) {
         if region.id != RollJoin.id { session.selectedRegionID = region.id }
@@ -224,7 +250,7 @@ struct PianoRollView: View {
         if horizontal {
             let gx = Double(min(max(p.x - keyWidth, 0), max(0, geo.size.width - keyWidth)))
             let old = session.editorPointsPerBeat
-            let new = min(PianoRollView.maxPointsPerBeat, max(PianoRollView.minPointsPerBeat, old * scale))
+            let new = SequencerRollFit.manualZoom(old, factor: scale, minimum: fittedZoomFloor, maximum: Self.maxPointsPerBeat)
             session.editorPointsPerBeat = new
             // Around the fingers and nothing else: the notes under them stay under them at every
             // zoom (2026-11-06; it used to slide to keep the playhead in).
@@ -244,7 +270,7 @@ struct PianoRollView: View {
     /// (`ZoomKeyAnchor`), so the notes you are looking at stay where they are.
     private func zoomKey(_ factor: Double) {
         let old = session.editorPointsPerBeat
-        let new = min(PianoRollView.maxPointsPerBeat, max(PianoRollView.minPointsPerBeat, old * factor))
+        let new = SequencerRollFit.manualZoom(old, factor: factor, minimum: fittedZoomFloor, maximum: Self.maxPointsPerBeat)
         guard new != old else { return }
         scrollBeats = ZoomKeyAnchor.scroll(scrollBeats, old: old, new: new, width: Double(max(gridWidth, 1)),
                                            playhead: clock.transport.positionBeats)
