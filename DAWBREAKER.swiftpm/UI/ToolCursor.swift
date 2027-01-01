@@ -516,6 +516,11 @@ enum PressDown {
         ToolCursor.refresh()
     }
     static private(set) var count = 0
+    static private(set) var rollSequence: UInt64 = 0
+    private static var rollMultiSequence: UInt64? = nil
+    /// Stays true after all fingers lift, until a new physical press begins. A late SwiftUI
+    /// end from a two-finger gesture can never be mistaken for a note tap.
+    static var rollWasMultiTouch: Bool { rollMultiSequence == rollSequence }
     static var isDown: Bool { count > 0 }
     /// The right mouse button is down as the window's right-click tool (Settings › View › Mouse,
     /// RightClickRule): every press reads it through `Session.activeTool`. Nil when it isn't.
@@ -538,7 +543,7 @@ enum PressDown {
     static func grabMayStart(started: Bool, pressed: Bool = PressDown.isDown) -> Bool { started || pressed }
     fileprivate static func set(_ n: Int) {
         if n <= 0 && count > 0 { liftedAt = ProcessInfo.processInfo.systemUptime }
-        count = max(0, n); if n >= 2 { multiTouched = true }
+        count = max(0, n); if n >= 2 { multiTouched = true; rollMultiSequence = rollSequence }
     }
     /// When the last touch lifted (uptime seconds).
     static private(set) var liftedAt: TimeInterval = -1_000
@@ -554,7 +559,7 @@ enum PressDown {
     static private(set) var kind: EditDragRule.Kind? = nil
     static private(set) var downAt: TimeInterval = 0
     static private(set) var swiped = false
-    fileprivate static func begin(_ k: EditDragRule.Kind) { kind = k; downAt = ProcessInfo.processInfo.systemUptime; swiped = false }
+    fileprivate static func begin(_ k: EditDragRule.Kind) { rollSequence &+= 1; kind = k; downAt = ProcessInfo.processInfo.systemUptime; swiped = false }
     fileprivate static func markSwiped() { swiped = true }
     fileprivate static func clear() {
         if multiTouched { multiTouchLiftedAt = ProcessInfo.processInfo.systemUptime }
