@@ -710,9 +710,9 @@ struct TracksAreaView: View {
                             // Pointer drag here draws the drag-select box too (an empty song
                             // is all this space); a click clears the selection.
                             .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .named(RubberBandDrag.space))
-                                .updating($emptyRangeDragLive) { _, live, _ in live = true }
+                                .updating($emptyRangeDragLive) { _, live, _ in live = PressDown.isDown }
                                 .onChanged { g in
-                                    guard session.activeTool(.tracks) == .pointer else { return }
+                                    guard PressDown.isDown, session.activeTool(.tracks) == .pointer else { return }
                                     RubberBandDrag.changed(g, session: session, kind: .box, lane: nil)
                                 }
                                 .onEnded { g in RubberBandDrag.ended(session, lane: nil, at: g.location) })
