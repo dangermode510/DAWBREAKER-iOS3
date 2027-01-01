@@ -105,6 +105,23 @@ enum MonitorSelfTest {
         check(IOBufferPreference.frames(saved: 0) == 128 && IOBufferPreference.frames(saved: 1028) == 128
               && IOBufferPreference.duration(frames: 1024, hardwareRate: 0) == 1024.0 / 48_000,
               "R MONITOR: existing default and missing hardware-rate fallback are preserved")
+        // The hardware may run at a different rate than the fixed project. The
+        // negotiated buffer's UI value is the hardware frame count, not the
+        // converted project-domain count passed to render-ahead.
+        for frames in IOBufferPreference.choices {
+            for hardwareRate in [44_100.0, 48_000, 96_000, 192_000] {
+                for projectRate in [44_100.0, 48_000, 96_000] {
+                    let duration = IOBufferPreference.duration(frames: frames, hardwareRate: hardwareRate)
+                    check(IOBufferPreference.negotiatedFrames(duration: duration, hardwareRate: hardwareRate, projectRate: projectRate) == frames,
+                          "R MONITOR: actual buffer is shown in negotiated hardware frames across project-rate conversion")
+                }
+            }
+        }
+        let usbDuration = IOBufferPreference.duration(frames: 1024, hardwareRate: 44_100)
+        check(IOBufferPreference.negotiatedFrames(duration: usbDuration, hardwareRate: 44_100, projectRate: 48_000) == 1024
+              && Int((usbDuration * 48_000).rounded()) == 1115
+              && IOBufferPreference.negotiatedFrames(duration: usbDuration, hardwareRate: 0, projectRate: 48_000) == 1115,
+              "R MONITOR: 44.1k hardware reports 1024, while 48k project processing remains 1115")
         let liveIDs = [UUID(), UUID(), UUID()]
         check(LowLatency.liveMIDIIndices(target: liveIDs[1], ids: liveIDs, isMIDI: [true, true, false], roots: [0, 0, 2]) == [0, 1],
               "R MONITOR: an unarmed selected MIDI receiver and its Internal MIDI root must both stay live")
