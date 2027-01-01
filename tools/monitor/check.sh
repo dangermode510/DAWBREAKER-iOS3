@@ -41,6 +41,9 @@ session=(app/"Model/Session+Monitoring.swift").read_text(); ui=(app/"UI/Settings
 assert engine.count("setPreferredIOBufferDuration(") == 1
 assert "setPreferredIOBufferDuration(IOBufferPreference.duration(frames: preferredBufferFrames," in engine
 assert "health.requestedBufferFrames = preferredBufferFrames" in engine
+assert "health.bufferFrames = IOBufferPreference.negotiatedFrames(duration: session.ioBufferDuration," in engine
+assert "inputQuantum.store(max(32, min(8192, frames)), ordering: .relaxed)" in engine
+assert "renderAhead?.setBuffer(frames: frames, seconds: session.ioBufferDuration)" in engine
 assert "IOBufferPreference.frames(saved: saved)" in engine
 assert "session.setIOBufferFrames(n)" in ui
 sync=session.split("func syncInputMonitoring()",1)[1].split("func setIOBufferFrames(",1)[0]
