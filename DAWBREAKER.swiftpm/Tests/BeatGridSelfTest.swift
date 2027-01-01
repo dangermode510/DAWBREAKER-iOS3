@@ -164,6 +164,45 @@ enum BeatGridSelfTest {
         let clip = BeatGrid.clip(name: "KICK", notes: [note(0), note(12)], settings: settings, at: 24)
         check(clip.startBeats == 24 && clip.lengthBeats == 8 && !clip.looped && clip.notes.count == 2 && clip.swing == settings.swing,
               "R SEQ PLACE: PIANO ROLL makes a clip one pattern long with the pattern's notes and swing")
+        // The printed clip, not the window's old zoom or the last lit note, determines the fit.
+        var complete = true
+        for rate in StepRate.all {
+            for count in [1, 12, 16, 24, 32, 48, 64] {
+                var pattern = BeatSequencer(steps: count)
+                pattern.rate = rate
+                let printed = BeatGrid.clip(name: "PATTERN", notes: [note(0)], settings: pattern, at: 21)
+                for gridWidth in [180.0, 320, 640, 960, 1200] {
+                    guard let fit = SequencerRollFit.viewport(start: printed.startBeats, length: printed.lengthBeats,
+                        gridWidth: gridWidth, rightInset: 14, maxPointsPerBeat: 2400) else {
+                        complete = false; continue
+                    }
+                    let tail = (printed.endBeats - fit.scrollBeats) * fit.pointsPerBeat
+                    complete = complete && fit.scrollBeats == 21
+                        && abs(printed.lengthBeats - Double(count) * rate.beats) < 1e-9
+                        && tail <= gridWidth - 14 + 1e-8 && fit.pointsPerBeat > 0 && fit.pointsPerBeat <= 2400
+                        && (fit.pointsPerBeat == 2400 || abs(tail - (gridWidth - 14)) < 1e-8)
+                }
+            }
+        }
+        check(complete, "R SEQ ROLL FIT: every supported rate and common/odd pattern length fits across five widths, including silent tails")
+        var longPattern = BeatSequencer(steps: 64)
+        longPattern.halfTime = true
+        let longClip = BeatGrid.clip(name: "HALF TIME", notes: [note(0), note(63)], settings: longPattern, at: 28)
+        let fit = SequencerRollFit.viewport(start: longClip.startBeats, length: longClip.lengthBeats,
+                                    gridWidth: 640, rightInset: 14, maxPointsPerBeat: 2400)
+        check(longClip.lengthBeats == 32 && longClip.notes.count == 2 && longClip.notes.last?.startBeats == 31.5
+              && fit?.scrollBeats == 28 && fit?.pointsPerBeat == 626.0 / 32.0,
+              "R SEQ ROLL FIT: 64-step Half Time print retains the last-step note and all 8 bars")
+        check(SequencerRollFit.viewport(start: 0, length: 8, gridWidth: 14, rightInset: 14, maxPointsPerBeat: 2400) == nil
+              && SequencerRollFit.viewport(start: 0, length: 0, gridWidth: 640, rightInset: 14, maxPointsPerBeat: 2400) == nil
+              && SequencerRollFit.viewport(start: .nan, length: 8, gridWidth: 640, rightInset: 14, maxPointsPerBeat: 2400) == nil,
+              "R SEQ ROLL FIT: invalid geometry cannot consume a pending fit")
+        check(SequencerRollFit.manualZoom(0.5, factor: 1.25, minimum: 2, maximum: 2400) == 0.625
+              && SequencerRollFit.manualZoom(0.625, factor: 0.8, minimum: 0.5, maximum: 2400) == 0.5
+              && SequencerRollFit.manualZoom(0.5, factor: 0.8, minimum: 2, maximum: 2400) == 0.5
+              && SequencerRollFit.manualZoom(2, factor: 0.8, minimum: 2, maximum: 2400) == 2
+              && SequencerRollFit.manualZoom(48, factor: 1.25, minimum: 2, maximum: 2400) == 60,
+              "R SEQ ROLL FIT: manual zoom steps smoothly from an exceptionally wide fit, normal zoom unchanged")
         func placed(_ start: Double, _ clips: [(Double, Double)]) -> Double {
             BeatGrid.lanePlaceBeat(cycleStart: start, length: 8, beatsPerBar: 4,
                                    laneClips: clips.map { Region(kind: .midi, name: "C", startBeats: $0.0, lengthBeats: $0.1) })

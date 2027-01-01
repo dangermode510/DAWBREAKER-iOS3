@@ -136,6 +136,23 @@ import Foundation
         check(s.editorOpen && s.editorTrackID == kickID && s.selectedRegionID == firstClip?.id && s.floatingSequencerID == nil
               && s.project.track(kickID).map { s.project.playedRegions($0) } == s.project.track(kickID)?.regions,
               "R SEQ PLACE: PIANO ROLL must open the lane's new clip in the piano roll")
+        if let clip = firstClip {
+            let request = s.sequencerRollFit
+            let wrong = s.consumeSequencerRollFit(trackID: snareID, clipID: clip.id,
+                gridWidth: 500, rightInset: 14, maxPointsPerBeat: 2400)
+            let unlaid = s.consumeSequencerRollFit(trackID: kickID, clipID: clip.id,
+                gridWidth: 0, rightInset: 14, maxPointsPerBeat: 2400)
+            check(request?.matches(trackID: kickID, clipID: clip.id) == true && wrong == nil
+                  && unlaid == nil && s.sequencerRollFit == request,
+                  "R SEQ ROLL FIT: opening requests only its own clip and waits for real layout")
+            let fit = s.consumeSequencerRollFit(trackID: kickID, clipID: clip.id,
+                gridWidth: 510, rightInset: 14, maxPointsPerBeat: 2400)
+            check(fit?.scrollBeats == 16 && fit?.pointsPerBeat == 62 && s.sequencerRollFit == nil,
+                  "R SEQ ROLL FIT: clip at bar 5 fits its complete 8 beats with space for the scroll bar")
+            check(s.consumeSequencerRollFit(trackID: kickID, clipID: clip.id,
+                gridWidth: 1000, rightInset: 14, maxPointsPerBeat: 2400) == nil,
+                  "R SEQ ROLL FIT: later layouts cannot refit after the one-shot request is consumed")
+        } else { check(false, "R SEQ ROLL FIT: expected printed MIDI clip") }
         check(s.project.track(kickID)?.seqLane?.overrides == false && s.project.track(kickID)?.seqLane?.isOn == true
               && s.project.track(kickID)?.seqLane?.clipIDs == [firstClip?.id].compactMap { $0 },
               "R SEQ HANDOFF: PIANO ROLL must give the lane's track to the arrangement (lamp kept for Pattern Mode) and remember the clip it made")
