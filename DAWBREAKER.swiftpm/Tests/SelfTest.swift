@@ -1,5 +1,6 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
+import Atomics
 import CoreGraphics
 import SwiftUI
 import UIKit
@@ -3246,10 +3247,17 @@ enum SelfTest {
             var t = ChannelTelemetry()
             for i in 0..<480 { t.accumulate(sinf(Float(i) * 0.1) * 0.5, 0) }
             check(t.rmsLeft > 0.3 && t.rmsLeft < 0.4 && t.rmsRight == 0, "R VU: the L and R needles must read their own side (L \(t.rmsLeft), R \(t.rmsRight))")
-            let batch = ParameterChangeBatch()
-            let first = batch.add(7), second = batch.add(7)
-            check(first && !second && batch.take() == 7 && batch.add(9) && batch.add(9) == false && batch.add(10) == false && batch.take() == nil,
-                  "R READOUT: AUv3 changes must queue one main-thread hop at most, and a many-control change shows nothing")
+            let batch = AUv3ParameterChanges(writable: [7, 9, 10], serial: ManagedAtomic<UInt64>(0))
+            batch.recordMove(7); batch.recordMove(7); batch.recordMove(8)
+            check(batch.drain()?.moved == Set([7]) && (batch.drain().map { _ in false } ?? true),
+                  "R READOUT: duplicate AUv3 changes must coalesce and read-only values must not wake UI")
+            batch.recordMove(9); batch.recordMove(10)
+            check(batch.drain()?.moved == Set([9, 10]),
+                  "R READOUT: a many-control AUv3 change refreshes every address")
+            batch.recordTouch(9); batch.recordTouch(10)
+            let touches = batch.drain()?.touches.sorted { $0.order < $1.order }
+            check(touches?.map(\.address) == [9, 10],
+                  "R READOUT: AUv3 gesture learning follows the last touched control")
         }
 
         // Control bar readout: plug-in faces' value text (Red Clip, Console E) and the tempo.
