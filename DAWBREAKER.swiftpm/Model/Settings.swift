@@ -504,8 +504,8 @@ final class AppSettings: ObservableObject {
     @Published var monitorThroughSpeaker: Bool { didSet { save("monitorThroughSpeaker", monitorThroughSpeaker) } }
     /// The howl detector: a monitored input pinned at full scale mutes monitoring.
     @Published var feedbackProtection: Bool { didSet { save("feedbackProtection", feedbackProtection) } }
-    /// Low Latency Mode: 64-sample buffer while monitoring, plug-ins over the limit on the
-    /// monitored path bypassed.
+    /// Low Latency Mode: live processing for played instruments and monitored audio.
+    /// The explicit I/O buffer and plug-in bypass states are unchanged.
     @Published var lowLatencyMode: Bool { didSet { save("lowLatencyMode", lowLatencyMode) } }
     /// Low Latency Mode's limit, ms (default 5).
     /// Plug-in Delay Compensation (Model/DelayCompensation.swift): delay the rest of the mix so

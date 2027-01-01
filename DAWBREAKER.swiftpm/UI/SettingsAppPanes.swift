@@ -311,8 +311,7 @@ struct AppAudioPane: View {
             SettingsRow(title: "I/O Buffer Size", last: true) {
                 SettingsChoice(options: AudioEngine.bufferFrameChoices, selected: bufferChoice, label: { "\($0) Samples" }) { n in
                     bufferChoice = n
-                    session.engine.preferredBufferFrames = n
-                    session.syncInputMonitoring()        // Low Latency Mode's monitoring buffer and the take offset follow
+                    session.setIOBufferFrames(n)
                 }
             }
         }
@@ -412,7 +411,7 @@ struct AppAudioPane: View {
             }
         }
         SettingsSection(header: "Low Latency Mode",
-                        footer: "On: while you play a MIDI instrument or hear a monitored input, the buffer drops to \(LowLatency.monitoringBufferFrames) samples. Off: everything plays at the buffer size above. No plug-in is ever taken out, in either. Heavy outside instruments may crackle at \(LowLatency.monitoringBufferFrames) samples. Use wired audio for responsive playing; Bluetooth and AirPlay add output delay.") {
+                        footer: "On: the played MIDI instrument and heard input use their live processing paths. Your I/O Buffer Size above remains the requested size in either mode; the actual hardware size is shown under Engine. No plug-in is bypassed for its delay. If audio crackles, choose a larger buffer. Wired audio responds faster than Bluetooth or AirPlay.") {
             SettingsRow(title: "Low Latency Mode", last: true) { SettingsSwitch(isOn: session.appBinding(\.lowLatencyMode)) }
         }
     }

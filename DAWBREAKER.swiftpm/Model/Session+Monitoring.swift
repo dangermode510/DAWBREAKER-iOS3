@@ -12,8 +12,7 @@ import Foundation
 //     first time), so an I key works on an unarmed track too;
 //   * the output route decides the hold (iPad speaker = held unless Monitor Through Speaker);
 //   * the howl detector's trip mutes monitoring at once and puts up Monitor Again / Keep Off;
-//   * Low Latency Mode on: a live MIDI instrument and heard audio input ask for the 64-sample
-//     buffer; off (the default), the user's buffer stays whatever is played;
+//   * Low Latency Mode changes live processing, never the user's chosen I/O buffer;
 //   * the round trip is sent to the engine so takes land on time.
 
 extension Session {
@@ -103,23 +102,23 @@ extension Session {
             structureVersion += 1
         }
 
-        // A selected MIDI instrument is live even without record arm or microphone input.
-        let audioHeard = wanted && hold == nil && engine.inputEnabled
-        let frames = LowLatency.liveBufferFrames(preferred: engine.preferredBufferFrames,
-                                                  audioMonitoring: audioHeard, liveMIDI: midiHeard,
-                                                  lowLatencyMode: app.lowLatencyMode)
-        let bufferBefore = engine.monitoringBufferFrames
-        engine.setMonitoringBuffer(frames == engine.preferredBufferFrames ? nil : frames)
-
-        // Takes land where they were heard (again once iOS has settled on a new buffer).
+        // Takes land where they were heard. Changing the selected/armed instrument or monitoring
+        // mode never changes the hardware buffer.
         engine.refreshRecordLatency(offsetMilliseconds: app.recordingOffsetMilliseconds, compensate: app.compensateRecordingLatency)
-        if bufferBefore != engine.monitoringBufferFrames {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
-                guard let self else { return }
-                let app = AppSettings.shared
-                self.engine.refreshRecordLatency(offsetMilliseconds: app.recordingOffsetMilliseconds, compensate: app.compensateRecordingLatency)
-                self.settingsVersion += 1
-            }
+    }
+
+    /// Settings: only an explicit buffer choice asks the device for a new I/O size.
+    /// Refresh recording compensation again after iOS has negotiated the request.
+    func setIOBufferFrames(_ frames: Int) {
+        guard IOBufferPreference.choices.contains(frames), engine.preferredBufferFrames != frames else { return }
+        engine.preferredBufferFrames = frames
+        syncInputMonitoring()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+            guard let self else { return }
+            let app = AppSettings.shared
+            self.engine.refreshHealth()
+            self.engine.refreshRecordLatency(offsetMilliseconds: app.recordingOffsetMilliseconds, compensate: app.compensateRecordingLatency)
+            self.settingsVersion += 1
         }
     }
 

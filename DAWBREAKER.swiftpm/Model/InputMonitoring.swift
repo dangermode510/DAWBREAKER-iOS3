@@ -17,10 +17,9 @@ import Foundation
 //                         Settings › Audio › Monitor Through Speaker is on. Whatever the output, a
 //                         monitored input sitting at full scale for 0.4 s (a howl) mutes
 //                         monitoring at once and asks before it comes back.
-//   Low Latency Mode      While anything monitors: the I/O buffer drops to 64 samples (your own
-//                         buffer comes back when monitoring stops), and every plug-in on the
-//                         monitored path (the track, the auxes / stacks it feeds, the master) whose
-//                         latency is over the limit (5 ms) is bypassed.
+//   Low Latency Mode      Heard inputs and played instruments use the live processing path.
+//                         The I/O buffer always follows the user's explicit setting; no plug-in
+//                         is removed for its delay.
 //   Recording latency     Takes are moved earlier by the round trip iOS reports (input latency +
 //                         output latency + two I/O buffers), plus an optional offset, so what you
 //                         played against what you heard lands on the grid.
@@ -189,20 +188,34 @@ struct FeedbackDetector {
 
 // MARK: - Low Latency Mode
 
-enum LowLatency {
-    /// The I/O buffer while something monitors (the smallest the engine offers).
-    static let monitoringBufferFrames = 64
+/// The requested I/O size is a device preference, not a track/monitoring choice.
+/// iOS may negotiate another actual size, which the engine reports separately.
+enum IOBufferPreference {
+    static let choices = [32, 64, 128, 256, 512, 1024]
+    static let defaultFrames = 128
 
-    /// Low Latency Mode decides both live paths: on, a played MIDI instrument and heard audio
-    /// input get the short buffer (and TUNE its live path); off (the default), selecting a track
-    /// changes nothing. No plug-in is ever taken out for its delay.
-    static func livePaths(audioMonitoring: Bool, liveMIDI: Bool, lowLatencyMode: Bool) -> (audio: Bool, midi: Bool) {
-        (audioMonitoring && lowLatencyMode, liveMIDI && lowLatencyMode)
+    static func frames(saved: Int) -> Int { choices.contains(saved) ? saved : defaultFrames }
+
+    static func duration(frames: Int, hardwareRate: Double) -> Double {
+        Double(frames) / (hardwareRate.isFinite && hardwareRate > 0 ? hardwareRate : 48_000)
     }
 
-    static func liveBufferFrames(preferred: Int, audioMonitoring: Bool, liveMIDI: Bool, lowLatencyMode: Bool) -> Int {
-        let paths = livePaths(audioMonitoring: audioMonitoring, liveMIDI: liveMIDI, lowLatencyMode: lowLatencyMode)
-        return bufferFrames(preferred: preferred, monitoring: paths.audio || paths.midi, lowLatencyMode: lowLatencyMode)
+    /// Report negotiated hardware frames in the same domain as the user's request.
+    /// The engine's internal project-rate frame counts remain separate.
+    static func negotiatedFrames(duration: Double, hardwareRate: Double, projectRate: Double) -> Int {
+        let rate = hardwareRate.isFinite && hardwareRate > 0 ? hardwareRate : projectRate
+        let frames = duration * rate
+        guard frames.isFinite, frames >= 0, frames < Double(Int.max) else { return 0 }
+        return Int(frames.rounded())
+    }
+}
+
+enum LowLatency {
+    /// Low Latency Mode affects the live processing paths, not the device buffer.
+    /// Played MIDI and heard audio input get the appropriate live path; no plug-in
+    /// is taken out for its delay.
+    static func livePaths(audioMonitoring: Bool, liveMIDI: Bool, lowLatencyMode: Bool) -> (audio: Bool, midi: Bool) {
+        (audioMonitoring && lowLatencyMode, liveMIDI && lowLatencyMode)
     }
 
     /// The keyboard's destination also plays live when it is not record armed. A track taking
@@ -211,13 +224,6 @@ enum LowLatency {
         guard let target, let i = ids.firstIndex(of: target), i < isMIDI.count, isMIDI[i],
               i < roots.count, roots[i] >= 0, roots[i] < ids.count else { return [] }
         return [i, roots[i]]
-    }
-
-    /// The buffer to ask iOS for: the user's own, or the monitoring buffer while monitoring with
-    /// Low Latency Mode on (never larger than the user's own).
-    static func bufferFrames(preferred: Int, monitoring: Bool, lowLatencyMode: Bool) -> Int {
-        guard monitoring && lowLatencyMode else { return preferred }
-        return min(preferred, monitoringBufferFrames)
     }
 
     /// The channels a monitored input passes through. Channels are numbered like
