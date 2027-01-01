@@ -149,6 +149,9 @@ struct TracksGestures: UIViewRepresentable {
         /// This touch steps the focus (`stepsFocus` when it started).
         private var stepping = false
 
+        /// A single direct touch interrupts a preceding glide before it becomes a selection.
+        private var lastFingerCount = 0
+
         /// Fingers down or a trackpad scroll begun: a glide stops and the touch takes its kind.
         /// A mouse wheel notch (`wheel`) steps the focus on any travel.
         private func began(wheel: Bool = false) {
@@ -173,12 +176,20 @@ struct TracksGestures: UIViewRepresentable {
             focusScroll.reset()
             defer { stepping = false }
             guard glide, !stepping else { return }
-            momentum.released { [weak self] d in self?.parent.pan(d.x, d.y) }
+            momentum.released { [weak self] d in
+                guard let self else { return }
+                // A mouse/trackpad click is not in TwoFingerTracker (direct touches only).
+                // Stop before delivering even one more pan step when a clip is pressed.
+                guard !PressDown.isDown else { self.momentum.touched(); return }
+                self.parent.pan(d.x, d.y)
+            }
         }
 
         func fingersChanged(_ g: TwoFingerTracker) {
             guard let area else { return }
             let f = g.fingers
+            if lastFingerCount == 0 && !f.isEmpty { momentum.touched() }
+            lastFingerCount = f.count
             let points = f.count >= 2 ? [f[0].location(in: area), f[1].location(in: area)] : []
             perform(session.report(.tracker, count: f.count, points: points))
         }

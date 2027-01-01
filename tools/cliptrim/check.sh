@@ -41,10 +41,26 @@ SWIFT
   awk '/    struct MIDIEventBytes \{/,/^    \}/' "$app/Engine/AUv3Host.swift"
   echo "}"
 } > "$work/lifted.swift"
+# Exercise the actual selection and group mutation methods (not a separately reimplemented
+# group algorithm) against the real Region model. The small host scaffold replaces only
+# the platform-specific Session/engine; the same regression runs with the real app Session.
+{
+  echo "import Foundation"
+  awk '/^enum DragEditMode: /,/^}/' "$app/Model/DragEditMode.swift"
+  echo "extension Session {"
+  for method in groupSelection regionOrigins midiTrimOrigins trimRegionGroup; do
+    awk "/^    func $method\\(/,/^    }/" "$app/Model/RegionSelection.swift"
+  done
+  awk '/^    static func trimmed\(/,/^    }/' "$app/Model/RegionSelection.swift"
+  echo "}"
+} > "$work/group_session.swift"
 cat > "$work/main.swift" <<'SWIFT'
 import Foundation
 var passed = 0, failed: [String] = []
 ClipTrimSelfTest.run { ok, msg in if ok { passed += 1 } else { failed.append(msg) } }
+MainActor.assumeIsolated {
+    SelfTest.midiGroupTrimRegressions { ok, msg in if ok { passed += 1 } else { failed.append(msg) } }
+}
 print("cliptrim: \(passed) passed, \(failed.count) failed")
 for f in failed { print("  FAIL " + f) }
 
@@ -61,7 +77,9 @@ if !failed.isEmpty { exit(1) }
 SWIFT
 "$swiftc" -O "$work/stubs.swift" "$work/lifted.swift" "$app/Model/MIDIInputRouting.swift" "$app/Model/MIDI2Voice.swift" "$app/Engine/MIDI2Event.swift" "$app/Model/MIDI2Note.swift" "$app/Model/MidiControls.swift" \
   "$app/Model/Scales.swift" "$app/Model/PunchRecording.swift" "$app/Engine/Flashback.swift" "$app/Engine/MidiTrackPlayer.swift" \
-  "$app/Model/TrackPlayback.swift" "$app/Model/ChordFollow.swift" "$app/Model/RegionQuantize.swift" "$app/Model/ClipPlacement.swift" "$app/Tests/ClipTrimSelfTest.swift" "$work/main.swift" -o "$work/cliptrim"
+  "$app/Model/TrackPlayback.swift" "$app/Model/ChordFollow.swift" "$app/Model/RegionQuantize.swift" "$app/Model/ClipPlacement.swift" \
+  "$app/Model/SongEnd.swift" "$here/group_harness.swift" "$work/group_session.swift" "$app/Tests/ClipTrimSelfTest.swift" \
+  "$app/Tests/ClipTrimSessionSelfTest.swift" "$work/main.swift" -o "$work/cliptrim"
 "$work/cliptrim"
 
 fail=0
@@ -71,6 +89,14 @@ rule Model/Session+Regions.swift 'r = r.trimmingEnd(to: x)' "the Tracks area's e
 rule Model/RegionSelection.swift 'r.trimmingStart(to: o.startBeats + d)' "group trims must trim through Region.trimmingStart"
 rule Model/RegionSelection.swift 'r.trimmingEnd(to: o.endBeats + d)' "group trims must trim through Region.trimmingEnd"
 rule Tests/SelfTest.swift 'ClipTrimSelfTest.run(check)' "the in-app self-test must run R CLIP TRIM"
+rule Tests/SelfTest.swift 'midiGroupTrimRegressions(check)' "the in-app self-test must run the real Session group trim checks"
+rule UI/TracksRegionView.swift 'group = session.midiTrimOrigins(containing: region.id)' "both selected MIDI edge drags must capture only the explicit MIDI group"
+for edge in leftEdgeTo rightEdgeTo; do
+    for commit in false true; do
+        rule UI/TracksRegionView.swift "session.trimRegionGroup(group, anchor: region.id, $edge: beatAtFinger, commit: $commit)" "the $edge grabber must forward live/commit to the group trim editor"
+        rule UI/TracksRegionView.swift "session.trimRegion(region.id, trackID: track.id, $edge: beatAtFinger, commit: $commit)" "the $edge grabber must preserve the single-clip fallback"
+    done
+done
 if grep -q 'offsetBeats = max(0, r.offsetBeats + delta)' "$app/Model/Session+Regions.swift"; then
   echo "  FAIL trimRegion clamps the offset by itself again (notes ride along with the start edge)"; fail=1
 fi

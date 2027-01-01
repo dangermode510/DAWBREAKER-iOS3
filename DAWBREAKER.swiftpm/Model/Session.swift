@@ -409,9 +409,6 @@ final class Session: ObservableObject {
     /// The piano roll's zoom, in its own box (Model/LiveBoxes.swift › RollZoom): a pinch step
     /// never makes the whole app redraw. Read and set through the two properties below.
     let rollZoom = RollZoom()
-    /// The piano roll's Next Chord bubble (Model/Session+ChordAssist.swift): its own box, so the
-    /// suggestions arriving never redraw the rest of the app.
-    let chordAssist = ChordAssistLive()
     /// The pop-up windows' stacking order: the last pressed or opened draws on top
     /// (Model/WindowStack.swift, Model/Session+WindowStack.swift). Changes only on a press that
     /// lands on a window not already in front.
@@ -897,7 +894,8 @@ final class Session: ObservableObject {
 
     /// `bringWindows` false: clips picked together across tracks move the focus and put every
     /// pop-up window away (Model/TrackWindows.swift, `regionPickShowsWindows`).
-    func select(_ channelID: UUID?, bringWindows: Bool = true) {
+    func select(_ channelID: UUID?, bringWindows: Bool = true, preserveArrangeViewport: Bool = false) {
+        arrangeScroll.preservesSelectionViewport = preserveArrangeViewport
         if channelID != selectedChannelID && bringWindows { retireRollFocus() }
         // A multi-track selection stays while the focus moves inside it; anything else ends it.
         if let channelID, selectedTrackIDs.contains(channelID) {} else if !selectedTrackIDs.isEmpty { selectedTrackIDs = [] }
@@ -1110,8 +1108,11 @@ final class Session: ObservableObject {
     }
     /// Two fingers are scrolling the Tracks area: a one-finger drag-select stands aside.
     var touchScrollActive = false
-    /// The selection a drag-select started from (Shift keeps it), and whether a scroll took over.
+    /// The selection a drag-select adds to (Shift keeps it), the exact selection it replaces,
+    /// and the physical press owning that gesture. A cancelled drag cannot restart on lift.
     var rubberBandBase: Set<UUID>? = nil
+    var rubberBandRestore: (ids: Set<UUID>, primary: UUID?)? = nil
+    var rubberBandPressAt: TimeInterval? = nil
     var rubberBandCancelled = false
     /// The top-left clip the drag-select box touches; its track takes the focus when the finger
     /// lifts, never during the drag (Model/RegionSelection.swift › endRubberBand). Not published.

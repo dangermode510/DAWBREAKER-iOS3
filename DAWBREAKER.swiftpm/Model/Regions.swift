@@ -296,6 +296,27 @@ struct Region: Codable, Equatable, Identifiable {
         return r
     }
 
+    /// One delta for every explicitly selected MIDI clip. Hold the entire group back when
+    /// its first start would cross bar 1 or its shortest clip would cross the trim minimum,
+    /// rather than clipping each independently and losing their spacing. An imported or
+    /// exact sliced piece may already be shorter than the interactive minimum; never reverse
+    /// the drag or jump further than the finger to enlarge such a piece.
+    static func midiGroupTrimDelta(_ requested: Double, originals: [Region], atStart: Bool) -> Double {
+        guard requested.isFinite, requested != 0, !originals.isEmpty,
+              originals.allSatisfy({ $0.kind == .midi && $0.startBeats.isFinite
+                  && $0.startBeats >= 0 && $0.lengthBeats.isFinite && $0.lengthBeats > 0
+                  && $0.endBeats.isFinite }) else { return 0 }
+        let room = originals.map { $0.lengthBeats - minimumLengthBeats }.min() ?? 0
+        let earliest = originals.map(\.startBeats).min() ?? 0
+        let lower = atStart ? -earliest : -room
+        let upper = atStart ? room : Double.infinity
+        guard lower <= upper else { return 0 }
+        let d = min(upper, max(lower, requested))
+        guard (requested > 0 ? d > 0 && d <= requested : d < 0 && d >= requested),
+              originals.allSatisfy({ ((atStart ? $0.startBeats : $0.endBeats) + d).isFinite }) else { return 0 }
+        return d
+    }
+
     /// Trim of the start edge (left grabber, Start to Playhead, group trims): the clip begins at
     /// `newStart`, never past bar 1 or its own end, and everything in it keeps its song beat.
     /// Opening a MIDI clip earlier than its content start moves its notes, controls and takes

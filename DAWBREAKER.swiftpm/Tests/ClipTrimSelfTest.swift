@@ -14,6 +14,7 @@ enum ClipTrimSelfTest {
         edges(check)
         notesStay(check)
         liveDrag(check)
+        groupDeltas(check)
         looped(check)
         audio(check)
         grabZone(check)
@@ -165,6 +166,49 @@ enum ClipTrimSelfTest {
         for x in [10.0, 14, 18, 9, 6, 12] { e = e.trimmingEnd(to: x) }
         check(near(e.startBeats, 4) && near(e.endBeats, 12) && songBeats(e) == before,
               "R CLIP TRIM: an end drag back and forth must never move the start or the notes")
+    }
+
+    /// Real group delta math runs against the actual Region trim operations on every
+    /// combination of edge, direction, start and length, including clips at bar 1.
+    private static func groupDeltas(_ check: (Bool, String) -> Void) {
+        let a = clip()
+        for start in [0.0, 0.25, 2.5, 16.125] {
+            for length in [0.25, 0.5, 1.25, 3.0, 12.5] {
+                var b = a
+                b.id = UUID(); b.startBeats = start; b.lengthBeats = length
+                for requested in [-18.25, -4.0, -0.125, 0, 0.125, 1.75, 10.5] {
+                    for atStart in [true, false] {
+                        let d = Region.midiGroupTrimDelta(requested, originals: [a, b], atStart: atStart)
+                        let expected = atStart
+                            ? min(min(a.lengthBeats, b.lengthBeats) - Region.minimumLengthBeats,
+                                  max(-min(a.startBeats, b.startBeats), requested))
+                            : max(Region.minimumLengthBeats - min(a.lengthBeats, b.lengthBeats), requested)
+                        let results = [a, b].map {
+                            atStart ? $0.trimmingStart(to: $0.startBeats + d) : $0.trimmingEnd(to: $0.endBeats + d)
+                        }
+                        let geometry = zip([a,b], results).allSatisfy { o, r in
+                            near(atStart ? r.startBeats - o.startBeats : r.endBeats - o.endBeats, d)
+                            && near(atStart ? r.endBeats : r.startBeats, atStart ? o.endBeats : o.startBeats)
+                            && r.startBeats >= 0 && r.lengthBeats >= Region.minimumLengthBeats - 1e-9
+                            && r.notes.map(\.id) == o.notes.map(\.id)
+                            && r.controls.count == o.controls.count && r.midiTakes.count == o.midiTakes.count
+                        }
+                        check(near(d, expected) && geometry,
+                              "R MIDI GROUP TRIM: common legal delta \(requested) (start \(start), length \(length), left \(atStart))")
+                    }
+                }
+            }
+        }
+        var tiny = a; tiny.lengthBeats = 0.125
+        check(Region.midiGroupTrimDelta(-0.05, originals: [a, tiny], atStart: true) == 0
+              && Region.midiGroupTrimDelta(0.05, originals: [a, tiny], atStart: false) == 0
+              && Region.midiGroupTrimDelta(-0.5, originals: [a, tiny], atStart: true) == -0.5
+              && Region.midiGroupTrimDelta(0.5, originals: [a, tiny], atStart: false) == 0.5,
+              "R MIDI GROUP TRIM: a subminimum slice may extend far enough, never jumps or shrinks")
+        var audio = a; audio.kind = .audio
+        check(Region.midiGroupTrimDelta(1, originals: [a, audio], atStart: true) == 0
+              && Region.midiGroupTrimDelta(.nan, originals: [a], atStart: false) == 0,
+              "R MIDI GROUP TRIM: audio and nonfinite geometry cannot enter MIDI group math")
     }
 
     private static func looped(_ check: (Bool, String) -> Void) {

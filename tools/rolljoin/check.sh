@@ -99,7 +99,6 @@ rule Model/Session+Notes.swift 'updateRollRegion(&copy, regionID: regionID, trac
 never Model/Session+Notes.swift 'update(region: regionID)' "every roll edit in Session+Notes must write through updateRollRegion"
 never Model/Session+Notes.swift 'project.track(trackID)?.region(regionID)' "every roll edit in Session+Notes must read through rollRegion"
 never Model/Session+KeyFocus.swift 'project.track(trackID)?.region(regionID)' "roll keys must read through rollRegion"
-never Model/Session+ChordAssist.swift 'update(region: regionID)' "Next Chord must write through updateRollRegion"
 rule Editors/PianoRollView.swift 'session.editingRegionID(for: trackID, atBeat: beat) != session.editingRegionID(for: trackID, atBeat: regionBeat)' "the per-frame clip check must not build the join"
 rule Editors/RollNoteGrid.swift 'guard p >= 0 && p <= 127 && inClip(b)' "the Pencil must never draw in a gap between picked clips"
 rule Editors/RollNoteGrid.swift 'GhostNotes.notes(in: session.project, editing: Set(clips.map(\.id))' "no picked clip may ghost behind its own notes"

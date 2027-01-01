@@ -57,11 +57,12 @@ rule UI/SampleFoldersView.swift 'LibraryFolderTree.ancestors(of: f.id, root: top
 # Trees: one lazy list, read once per change, rows keep their drag and menus.
 for f in UI/LibraryPages.swift UI/SampleFoldersView.swift; do
   rule $f 'LibraryFolderTree.rows(' "the open tree is one flat list"
-  rule $f 'let _ = listings.sync(' "folders are listed once per change, not every redraw"
   rule $f '.transition(.folderDrop)' "rows drop down from under their folder"
   rule $f "DragPayload(kind: .folder" "folders still drag onto the tracks"
   rule $f "DragPayload(kind: .sample" "sounds still drag onto the tracks"
 done
+rule UI/LibraryPages.swift 'let _ = listings.sync(' "local folders are listed once per change, not every redraw"
+rule UI/SampleFoldersView.swift '.onChange(of: request) { listings.submit($0) }' "external listings are scheduled after body"
 rule UI/SampleFoldersView.swift 'ForEach(rows, id: \.node.id)' "Sample Folders rows are lazy"
 rule UI/SampleFoldersView.swift 'FavoriteMenuButton(id: "folder." + f.id)' "folders keep Add to Favorites"
 rule UI/SampleFoldersView.swift 'let id = "sound." + node.folder.id + "/" + url.lastPathComponent' "sounds keep their Library id (Favorites, Tags)"

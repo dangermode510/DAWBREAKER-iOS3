@@ -290,13 +290,12 @@ struct RegionView: View {
                 applyMiddleDrag()
             }
             .simultaneousGesture(SpatialTapGesture(coordinateSpace: .named(TrackLaneView.space)).onEnded { e in
+                guard RubberBandDrag.mayTap(session) else { return }
                 if session.activeTool(.tracks) == .marquee {
-                    guard !session.touchScrollActive, !session.touchPinchActive, !PressDown.multiTouched else { return }
                     session.tapTracksMarquee(atBeat: map.beat(at: e.location.x))
                     return
                 }
                 if session.activeTool(.tracks) == .eraser {
-                    guard !session.touchScrollActive, !session.touchPinchActive, !PressDown.multiTouched else { return }
                     session.deleteRegion(region.id, trackID: track.id)
                     session.selectedRegionIDs.remove(region.id)
                     return
@@ -308,7 +307,8 @@ struct RegionView: View {
                 // Clips picked together across tracks pop up no windows.
                 // A plain tap leaves just this clip picked, so its track's windows may come.
                 if !session.trackSelectMode {
-                    session.selectTrackForRegion(track.id, bringWindows: !adding || session.regionPickBringsWindows(region.id, adding: true))
+                    session.selectTrackForRegion(track.id, bringWindows: !adding || session.regionPickBringsWindows(region.id, adding: true),
+                                                 preserveArrangeViewport: adding)
                 }
                 if adding {
                     session.toggleRegionInSelection(region.id)
@@ -326,7 +326,7 @@ struct RegionView: View {
             // Double-click (double-tap) with the Pointer opens the clip in the editor (E's editor).
             .simultaneousGesture(SpatialTapGesture(count: 2).onEnded { _ in
                 guard session.activeTool(.tracks) == .pointer, session.activeTrackTool == .pointer, !session.shiftHeld,
-                      !session.trackSelectMode, !session.touchScrollActive, !session.touchPinchActive, !PressDown.multiTouched else { return }
+                      !session.trackSelectMode, RubberBandDrag.mayTap(session) else { return }
                 session.openClipInEditor(trackID: track.id, regionID: region.id)
             })
             .position(x: drawnX + lo + sw / 2, y: h / 2 + (dragMode == .copy ? 0 : dragDY) + follow.height)
@@ -478,7 +478,7 @@ struct RegionView: View {
     /// Puts the region (and a dragged group) back where the drag found it and clears the drag.
     private func takeBackDrag(from start: CGPoint) {
         session.cancelLiveEdit()
-        if case .marquee = dragMode { session.tracksMarquee = nil; RubberBandDrag.ended(session) }
+        if case .marquee = dragMode { RubberBandDrag.interrupt(session, onlyLane: track.id) }
         dragMode = .none
         dragStartBeat = nil
         stretchOriginal = nil
@@ -773,7 +773,8 @@ struct RegionView: View {
                         dragMode = .marquee
                     } else {
                         session.tracksMarquee = nil
-                        session.selectTrackForRegion(track.id, bringWindows: session.regionPickBringsWindows(region.id, adding: false))
+                        session.selectTrackForRegion(track.id, bringWindows: session.regionPickBringsWindows(region.id, adding: false),
+                                                     preserveArrangeViewport: session.groupSelection(containing: region.id) != nil)
                         // A drag picks just the hit clip (or keeps an explicit selection it belongs to).
                         session.selectRegionForDirectHit(region.id)
                         dragStartBeat = region.startBeats
@@ -823,12 +824,13 @@ struct RegionView: View {
                         case .move: dragMode = .move
                         case .copy: dragMode = .copy
                         }
-                        // Part of a multi-selection: moves, copies and trims carry the others along.
-                        // Trims never carry other clips along: a clip's left grabber moves only its own
-                        // left edge and its right grabber only its own right edge, even when the clip
-                        // next to it is selected too (a clip touching it trimmed with it before).
+                        // Moves/copies carry the selection. MIDI edge trims carry only other
+                        // explicitly selected MIDI clips, preserving their original spacing;
+                        // an adjoining/overlapping unselected clip never follows the grabber.
                         if [.move, .copy].contains(dragMode), let ids = session.groupSelection(containing: region.id) {
                             group = session.regionOrigins(ids)
+                        } else if [.trimLeft, .trimRight].contains(dragMode) {
+                            group = session.midiTrimOrigins(containing: region.id)
                         }
                         // A clip on its way up or down is drawn over every other lane (TracksAreaView).
                         // The grab is kept in song terms, so the lanes can scroll under it at an edge.
@@ -846,12 +848,16 @@ struct RegionView: View {
                 case .copy, .move:
                     stepMoveOrCopy(g)
                 case .marquee:
-                    // The lane's space is the lanes' content space moved down to this lane; past
-                    // an edge the lanes scroll (RubberBandDrag).
-                    let top = CGFloat(session.laneLayout().first { $0.track.id == track.id }?.top ?? 0)
+                    // Convert the clip-lane coordinates to the same stationary viewport used
+                    // by the empty-lane box. Only the song anchor changes with page/scroll.
+                    let top = session.laneLayout().first { $0.track.id == track.id }?.top ?? 0
+                    let box = session.arrangeScroll
+                    func screen(_ p: CGPoint) -> CGPoint {
+                        CGPoint(x: Double(pageX(p.x)) - box.page.value.shiftX(beats: box.beats),
+                                y: Double(p.y) + top - box.y)
+                    }
                     RubberBandDrag.follow(session, kind: .marquee, lane: track.id,
-                                          start: CGPoint(x: pageX(g.startLocation.x), y: g.startLocation.y + top),
-                                          at: CGPoint(x: pageX(g.location.x), y: g.location.y + top))
+                                          start: screen(g.startLocation), at: screen(g.location))
                 case .crossfade:
                     if let p = crossfadePair {
                         session.setCrossfade(left: p.left, right: p.right, trackID: track.id,
@@ -862,9 +868,11 @@ struct RegionView: View {
                 case .fadeOut:
                     session.setFade(region.id, trackID: track.id, fadeOut: region.endBeats - session.snapBeat(beatAtFinger), commit: false)
                 case .trimLeft:
-                    session.trimRegion(region.id, trackID: track.id, leftEdgeTo: beatAtFinger, commit: false)
+                    if let group { session.trimRegionGroup(group, anchor: region.id, leftEdgeTo: beatAtFinger, commit: false) }
+                    else { session.trimRegion(region.id, trackID: track.id, leftEdgeTo: beatAtFinger, commit: false) }
                 case .trimRight:
-                    session.trimRegion(region.id, trackID: track.id, rightEdgeTo: beatAtFinger, commit: false)
+                    if let group { session.trimRegionGroup(group, anchor: region.id, rightEdgeTo: beatAtFinger, commit: false) }
+                    else { session.trimRegion(region.id, trackID: track.id, rightEdgeTo: beatAtFinger, commit: false) }
                 case .loop:
                     session.loopRegion(region.id, trackID: track.id, rightEdgeTo: beatAtFinger, commit: false)
                 case .stretchLeft:
@@ -915,9 +923,11 @@ struct RegionView: View {
                     if let group { session.copyRegionGroup(group, anchor: region.id, toBeat: target, rows: rows) }
                     else { session.copyRegion(region.id, fromTrack: track.id, rows: rows, toBeat: target) }
                 case .trimLeft:
-                    session.trimRegion(region.id, trackID: track.id, leftEdgeTo: beatAtFinger, commit: true)
+                    if let group { session.trimRegionGroup(group, anchor: region.id, leftEdgeTo: beatAtFinger, commit: true) }
+                    else { session.trimRegion(region.id, trackID: track.id, leftEdgeTo: beatAtFinger, commit: true) }
                 case .trimRight:
-                    session.trimRegion(region.id, trackID: track.id, rightEdgeTo: beatAtFinger, commit: true)
+                    if let group { session.trimRegionGroup(group, anchor: region.id, rightEdgeTo: beatAtFinger, commit: true) }
+                    else { session.trimRegion(region.id, trackID: track.id, rightEdgeTo: beatAtFinger, commit: true) }
                 case .loop: session.loopRegion(region.id, trackID: track.id, rightEdgeTo: beatAtFinger, commit: true)
                 case .stretchLeft:
                     if let o = stretchOriginal { session.stretchRegion(region.id, trackID: track.id, original: o, leftEdgeTo: beatAtFinger, commit: true) }
@@ -936,10 +946,11 @@ struct RegionView: View {
                 case .fadeOut:
                     session.setFade(region.id, trackID: track.id, fadeOut: region.endBeats - session.snapBeat(beatAtFinger), commit: true)
                 case .marquee:
-                    let top = CGFloat(session.laneLayout().first { $0.track.id == track.id }?.top ?? 0)
+                    let top = session.laneLayout().first { $0.track.id == track.id }?.top ?? 0
+                    let box = session.arrangeScroll
                     RubberBandDrag.finishMarquee(session, lane: track.id,
-                        start: CGPoint(x: pageX(g.startLocation.x), y: g.startLocation.y + top),
-                        at: CGPoint(x: pageX(g.location.x), y: g.location.y + top))
+                        at: CGPoint(x: Double(pageX(g.location.x)) - box.page.value.shiftX(beats: box.beats),
+                                    y: Double(g.location.y) + top - box.y))
                 case .gain:
                     session.setClipGain(gainOrigins, delta: ClipGain.delta(dy: Double(g.translation.height), fine: session.shiftHeld),
                                         anchor: region.id, commit: true)

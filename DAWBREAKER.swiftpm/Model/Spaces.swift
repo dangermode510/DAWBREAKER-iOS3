@@ -74,6 +74,14 @@ struct SpacesSettings: Codable, Equatable {
     var targetID: String? = nil
     var simulatedCatalogID: String? = nil
 
+    /// Retire the global monitor without dropping the user’s old room or measurements.
+    /// This is not applied to project-owned Audio FX inserts.
+    var retiredDeviceMonitorState: SpacesSettings {
+        var copy = self
+        copy.enabled = false
+        return copy
+    }
+
     var target: SpacesTarget { SpacesTarget(rawValue: targetID ?? "") ?? .flat }
 
     var selectedCatalogProfile: SpacesCatalogProfile? {

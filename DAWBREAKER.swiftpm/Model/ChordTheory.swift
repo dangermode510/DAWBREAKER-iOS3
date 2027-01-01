@@ -1,25 +1,10 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
 
-// MARK: - Chord Assist, part 1: reading the chords in a MIDI region
+// Shared, pure harmony primitives for the Play Surface, Chord Track, Step Sequencer
+// and selected-note names / Roman numerals. No autonomous suggestion, playback or UI state.
+// Shape identifiers are persisted by existing chord guides and custom banks.
 //
-// Pure rules on plain values (no UI, no engine), run on a background queue by
-// Model/Session+ChordAssist.swift and checked on Linux by tools/chordassist/check.sh:
-//
-//   ChordShape       every chord the assistant knows: triads, power chords, sus, sevenths, sixths,
-//                    added tones, ninths, elevenths, thirteenths and altered dominants.
-//   ChordGrouping    the region's notes cut into chord events: notes that start together (within a
-//                    strum) and hold three or more pitch classes (or root + fifth) are a chord; a
-//                    single note is melody and never becomes a chord on its own.
-//   ChordRecognizer  the best root and shape for an event by pitch-class scoring (octaves, order
-//                    and doublings don't matter; each tone counts by how long and how hard it
-//                    plays), its bass (inversions and slash chords) and its name.
-//   TonalReading     the key the chords sit in: the project key when Scale Lock is on, else found
-//                    from all the notes and the chords (never from the first chord alone).
-//   ChordInKey       a chord's Roman numeral, harmonic function (tonic / predominant / dominant),
-//                    where it comes from (diatonic, secondary dominant, borrowed, chromatic) and
-//                    how much tension it carries.
-
 // MARK: Chord shapes
 
 enum ChordFamily: String, Equatable {
@@ -29,7 +14,7 @@ enum ChordFamily: String, Equatable {
 /// One chord shape over a root. `tones` are semitones above the root in voicing order (a ninth is
 /// 14); `required` are the pitch classes (0…11 above the root) that must sound for the shape to be
 /// read from notes. `level`: 0 triads, power and sus chords; 1 sevenths and sixths; 2 added
-/// tones, extensions and altered dominants (Advanced only).
+/// tones, extensions and altered dominants.
 struct ChordShape: Equatable, Hashable {
     let id: String
     let symbol: String
@@ -78,7 +63,7 @@ struct ChordShape: Equatable, Hashable {
     static let flat5 = ChordShape(id: "7b5", symbol: "7b5", tones: [0, 4, 6, 10], required: [0, 4, 6, 10], family: .dominant, level: 2)
     static let altered = ChordShape(id: "7alt", symbol: "7alt", tones: [0, 4, 10, 13, 20], required: [0, 1, 4, 8, 10], family: .dominant, level: 2)
 
-    /// Every shape the recogniser tries and the suggestions draw from.
+    /// Every supported shape, in the original stable order.
     static let all: [ChordShape] = [
         major, minor, diminished, augmented, sus2, sus4, power,
         major7, minor7, dominant7, minorMajor7, halfDiminished7, diminished7, major6, minor6, sevenSus4,
@@ -100,13 +85,12 @@ enum ChordSpelling {
         return [5, 10, 3, 8, 1, 6].contains(major)
     }
 
-    /// A suggested chord's name: lowered degrees (♭VI, ♭VII…) by flats, diminished passing chords
-    /// by sharps, everything else by the key's signature.
-    static func chordName(root: Int, shape: ChordShape, place: ChordInKey, keyFlats: Bool) -> String {
-        var flats = keyFlats
-        if place.roman.contains("♭") { flats = true }
-        else if shape.family == .diminished && !place.source.isDiatonic { flats = false }
-        return name(root, flats: flats) + shape.symbol
+    /// A project scale reads as minor when it has a minor third and no major third.
+    static func minorQuality(_ key: MusicalKey) -> Bool {
+        let d = key.scale.degrees
+        if d.contains(3) && !d.contains(4) { return true }
+        if d.contains(4) { return false }
+        return key.minor
     }
 
     static func name(_ pitchClass: Int, flats: Bool) -> String {
@@ -133,9 +117,6 @@ struct RecognizedChord: Equatable {
         let main = ChordSpelling.name(root, flats: flats) + shape.symbol
         return bass == root ? main : main + "/" + ChordSpelling.name(bass, flats: flats)
     }
-
-    /// The same chord (root and pitch classes) whatever its bass.
-    func sameHarmony(_ o: RecognizedChord) -> Bool { root == o.root && classMask == o.classMask }
 }
 
 enum ChordRecognizer {
@@ -228,29 +209,6 @@ struct ChordEvent: Equatable {
 struct HarmonicReading: Equatable {
     var chords: [ChordEvent] = []
     var melody: [MidiNote] = []
-    /// Every note's pitch-class weight (chords and melody), for the key.
-    var histogram: [Double] = [Double](repeating: 0, count: 12)
-
-    /// The progression is what is being written at its end: no melody note starts at or after the
-    /// last chord stops. Notes drawn after the last chord (a melody line being drawn) hide the
-    /// assistant until a chord comes again.
-    func progressionIsLatest(tolerance: Double = ChordGrouping.strum) -> Bool {
-        guard let last = chords.last else { return false }
-        return !melody.contains { $0.startBeats >= last.end - tolerance }
-    }
-
-    /// Consecutive repeats of the same chord count once (stabs of one chord are one step).
-    var steps: [ChordEvent] {
-        var out: [ChordEvent] = []
-        for e in chords {
-            if let l = out.last, l.chord.sameHarmony(e.chord), e.start - l.end < 0.26 {
-                out[out.count - 1].end = max(l.end, e.end)
-            } else {
-                out.append(e)
-            }
-        }
-        return out
-    }
 }
 
 enum ChordGrouping {
@@ -259,8 +217,8 @@ enum ChordGrouping {
 
     /// Reads a region's notes (content beats). Notes starting together form a cluster; a cluster
     /// with three or more pitch classes, or a root and fifth (a power chord), is a chord. Shorter
-    /// notes in a chord count for less. `recognize` lets the caller cache a cluster's result.
-    static func read(_ notes: [MidiNote], recognize: ([MidiNote]) -> RecognizedChord? = ChordGrouping.recognize) -> HarmonicReading {
+    /// notes in a chord count for less.
+    static func read(_ notes: [MidiNote]) -> HarmonicReading {
         var reading = HarmonicReading()
         guard !notes.isEmpty else { return reading }
         let sorted = notes.sorted { $0.startBeats != $1.startBeats ? $0.startBeats < $1.startBeats : $0.pitch < $1.pitch }
@@ -271,10 +229,6 @@ enum ChordGrouping {
             while i < sorted.count && sorted[i].startBeats - first <= strum + 1e-9 {
                 cluster.append(sorted[i])
                 i += 1
-            }
-            for n in cluster {
-                let d = max(0.01, n.lengthBeats)
-                reading.histogram[((n.pitch % 12) + 12) % 12] += d
             }
             if isChordal(cluster), let chord = recognize(cluster) {
                 let pitches = cluster.map(\.pitch).sorted()
@@ -308,18 +262,6 @@ enum ChordGrouping {
         guard let low = cluster.min(by: { $0.pitch < $1.pitch }) else { return nil }
         return ChordRecognizer.recognize(weights: w, bass: ((low.pitch % 12) + 12) % 12)
     }
-
-    /// A cluster's cache key: its pitches, lengths (to 1/64 beat) and velocities. Two clusters
-    /// with the same key always read as the same chord.
-    static func fingerprint(_ cluster: [MidiNote]) -> Int {
-        var h = Hasher()
-        for n in cluster.sorted(by: { $0.pitch < $1.pitch }) {
-            h.combine(n.pitch)
-            h.combine(Int((n.lengthBeats * 64).rounded()))
-            h.combine(n.velocity)
-        }
-        return h.finalize()
-    }
 }
 
 // MARK: Selected note / chord labels (piano roll, no DSP or playback dependency)
@@ -336,7 +278,7 @@ enum RollSelectionHarmony {
     static func pitchName(_ pitch: Int, key: MusicalKey) -> String {
         let pc = ((pitch % 12) + 12) % 12
         let root = ((key.root % 12) + 12) % 12
-        let flats = ChordSpelling.usesFlats(root: root, minor: TonalReading.minorQuality(key))
+        let flats = ChordSpelling.usesFlats(root: root, minor: ChordSpelling.minorQuality(key))
         let fallback = ChordSpelling.name(pc, flats: flats)
         let degrees = key.scale.degrees
         let interval = (pc - root + 12) % 12
@@ -353,7 +295,6 @@ enum RollSelectionHarmony {
 
     static func labels(_ notes: [MidiNote], key: MusicalKey) -> [RollSelectionLabel] {
         guard !notes.isEmpty else { return [] }
-        let center = TonalCenter(root: key.root, minor: TonalReading.minorQuality(key), mask: key.mask, locked: true, confidence: 1)
         let sorted = notes.sorted {
             $0.startBeats != $1.startBeats ? $0.startBeats < $1.startBeats :
             ($0.pitch != $1.pitch ? $0.pitch < $1.pitch : $0.id.uuidString < $1.id.uuidString)
@@ -385,14 +326,14 @@ enum RollSelectionHarmony {
                let chord = ChordRecognizer.recognize(weights: weights, bass: (voicing[0].pitch % 12 + 12) % 12),
                actual & ~(chord.classMask | (UInt16(1) << UInt16(chord.bass))) == 0,
                let highest = voicing.last {
-                let place = ChordAnalysis.place(root: chord.root, shape: chord.shape, in: center)
+                let roman = ChordAnalysis.roman(degree: chord.root - key.root, shape: chord.shape)
                 let name = pitchName(chord.root, key: key) + chord.shape.symbol +
                     (chord.bass == chord.root ? "" : "/" + pitchName(chord.bass, key: key))
                 output.append(RollSelectionLabel(noteID: highest.id, text: name))
                 // For even voicings use the lower of the two middle notes;
                 // for a power chord the bottom note receives the degree.
                 let middle = voicing[(voicing.count - 1) / 2]
-                output.append(RollSelectionLabel(noteID: middle.id, text: place.roman))
+                output.append(RollSelectionLabel(noteID: middle.id, text: roman))
             } else {
                 // Unrecognized clusters and melody keep truthful pitch names.
                 for n in voicing {
@@ -402,152 +343,6 @@ enum RollSelectionHarmony {
         }
         return output
     }
-}
-
-// MARK: The key
-
-/// The key the progression is read in.
-struct TonalCenter: Equatable {
-    var root: Int
-    var minor: Bool
-    /// The scale's pitch classes (the project scale when locked; major / natural minor when found).
-    var mask: UInt16
-    /// From Scale Lock (the user's key), not found from the notes.
-    var locked: Bool
-    /// 0 … 1: how clearly the notes pointed at this key (1 when locked).
-    var confidence: Double
-
-    var flats: Bool { ChordSpelling.usesFlats(root: root, minor: minor) }
-    var name: String { ChordSpelling.name(root, flats: flats) + (minor ? " minor" : " major") }
-    /// Seven scale degrees (semitones above the root) to build diatonic chords on.
-    var degrees: [Int] {
-        var out: [Int] = []
-        for i in 0..<12 where mask & (UInt16(1) << UInt16((root + i) % 12)) != 0 { out.append(i) }
-        if out.count == 7 { return out }
-        return minor ? [0, 2, 3, 5, 7, 8, 10] : [0, 2, 4, 5, 7, 9, 11]
-    }
-}
-
-enum TonalReading {
-    static func majorMask(_ root: Int) -> UInt16 { MusicScale.named("major").mask(root: ((root % 12) + 12) % 12) }
-    static func minorMask(_ root: Int) -> UInt16 { MusicScale.named("minor").mask(root: ((root % 12) + 12) % 12) }
-
-    /// The key: the project's when Scale Lock is on (the user's key is the reference), otherwise
-    /// the best of the 24 major and minor keys for these notes and chords. The project key gets a
-    /// small head start, so an unclear handful of notes keeps the key the song is set to.
-    static func estimate(_ reading: HarmonicReading, projectKey: MusicalKey) -> TonalCenter {
-        let projectMinor = minorQuality(projectKey)
-        if projectKey.scaleLock {
-            return TonalCenter(root: projectKey.root, minor: projectMinor, mask: projectKey.mask, locked: true, confidence: 1)
-        }
-        let h = reading.histogram
-        guard h.reduce(0, +) > 1e-9 else {
-            let m = projectMinor ? minorMask(projectKey.root) : majorMask(projectKey.root)
-            return TonalCenter(root: projectKey.root, minor: projectMinor, mask: m, locked: false, confidence: 0)
-        }
-        let steps = reading.steps
-        var scored: [(root: Int, minor: Bool, score: Double)] = []
-        for minor in [false, true] {
-            for root in 0..<12 {
-                var s = KeyProfile.correlation(h, root: root, minor: minor)
-                s += 0.6 * chordFit(steps, root: root, minor: minor)
-                s += 0.25 * tonicWeight(steps, root: root, minor: minor)
-                s += 0.15 * cadenceWeight(steps, root: root, minor: minor)
-                // The song's own key leads while there is little to go by.
-                if root == projectKey.root && minor == projectMinor { s += 0.06 + 0.15 / Double(max(1, steps.count)) }
-                scored.append((root, minor, s))
-            }
-        }
-        scored.sort { $0.score > $1.score }
-        let best = scored[0]
-        let margin = scored.count > 1 ? best.score - scored[1].score : 1
-        let mask = best.minor ? minorMask(best.root) : majorMask(best.root)
-        return TonalCenter(root: best.root, minor: best.minor, mask: mask, locked: false, confidence: max(0, min(1, margin * 4)))
-    }
-
-    /// A project scale reads as minor when it has a minor third and no major third.
-    static func minorQuality(_ key: MusicalKey) -> Bool {
-        let d = key.scale.degrees
-        if d.contains(3) && !d.contains(4) { return true }
-        if d.contains(4) { return false }
-        return key.minor
-    }
-
-    /// The share of chord time whose every tone is in the key (minor keys allow the raised
-    /// seventh of their dominant).
-    static func chordFit(_ steps: [ChordEvent], root: Int, minor: Bool) -> Double {
-        guard !steps.isEmpty else { return 0 }
-        var mask = minor ? minorMask(root) : majorMask(root)
-        if minor { mask |= UInt16(1) << UInt16((root + 11) % 12) }
-        var inKey = 0.0, total = 0.0
-        for e in steps {
-            let d = max(0.25, e.length)
-            total += d
-            if e.chord.classMask & ~mask & 0xFFF == 0 { inKey += d }
-        }
-        return total > 0 ? inKey / total : 0
-    }
-
-    /// The key's own tonic chord sounding (any time, longer counts more; first or last a bit more).
-    static func tonicWeight(_ steps: [ChordEvent], root: Int, minor: Bool) -> Double {
-        guard !steps.isEmpty else { return 0 }
-        var w = 0.0, total = 0.0
-        for (i, e) in steps.enumerated() {
-            let d = max(0.25, e.length)
-            total += d
-            guard e.chord.root == root else { continue }
-            let fam = e.chord.shape.family
-            let fits = minor ? (fam == .minor) : (fam == .major)
-            guard fits || fam == .power || fam == .suspended else { continue }
-            var bonus = d
-            if i == 0 { bonus *= 1.2 }
-            if i == steps.count - 1 { bonus *= 1.3 }
-            w += bonus
-        }
-        return min(1, w / max(total, 1e-9))
-    }
-
-    /// A dominant (major or seventh on the fifth) followed by the tonic.
-    static func cadenceWeight(_ steps: [ChordEvent], root: Int, minor: Bool) -> Double {
-        guard steps.count >= 2 else { return 0 }
-        var hits = 0.0
-        for i in 1..<steps.count {
-            let a = steps[i - 1].chord, b = steps[i].chord
-            let fifth = (root + 7) % 12
-            let dominant = a.root == fifth && (a.shape.family == .dominant || a.shape.family == .major)
-            if dominant && b.root == root { hits += 1 }
-        }
-        return min(1, hits)
-    }
-}
-
-// MARK: A chord in the key
-
-enum HarmonicFunction: String, Equatable {
-    case tonic = "Tonic", predominant = "Predominant", dominant = "Dominant", chromatic = "Chromatic"
-}
-
-/// Where a chord comes from, relative to the key.
-enum ChordSource: Equatable {
-    case diatonic
-    /// A dominant seventh on the fifth above a diatonic chord (`target`: semitones above the tonic).
-    case secondaryDominant(target: Int)
-    /// From the parallel major / minor (modal interchange).
-    case borrowed
-    /// Outside both: a tritone substitute, a passing diminished chord, a chromatic approach.
-    case chromatic
-
-    var isDiatonic: Bool { if case .diatonic = self { return true }; return false }
-}
-
-struct ChordInKey: Equatable {
-    var roman: String
-    var function: HarmonicFunction
-    var source: ChordSource
-    /// Semitones from the tonic to the root.
-    var degree: Int
-    /// 0 (home) … 1 (wants to move most).
-    var tension: Double
 }
 
 enum ChordAnalysis {
@@ -570,90 +365,5 @@ enum ChordAnalysis {
         }
         if lower { base = base.lowercased() }
         return base + (romanSuffix[shape.id] ?? shape.symbol)
-    }
-
-    /// The scale's pitch classes plus the raised seventh in minor (its dominant).
-    static func keyMask(_ key: TonalCenter) -> UInt16 {
-        var m = key.mask
-        if key.minor && !key.locked { m |= UInt16(1) << UInt16((key.root + 11) % 12) }
-        return m
-    }
-
-    /// A chord's place in the key: numeral, function, source and tension.
-    static func place(root: Int, shape: ChordShape, in key: TonalCenter) -> ChordInKey {
-        let degree = ((root - key.root) % 12 + 12) % 12
-        let mask = ChordRecognizer.rotate(shape.classMask, by: root)
-        let roman = self.roman(degree: degree, shape: shape)
-        let diatonic = mask & ~keyMask(key) & 0xFFF == 0
-        let fam = shape.family
-        let dominantShape = fam == .dominant || (fam == .suspended && shape.id == "7sus4")
-        var source: ChordSource = .diatonic
-        if !diatonic {
-            let target = ((degree - 7) % 12 + 12) % 12
-            let targetInKey = key.degrees.contains(target) && target != 0
-            if (dominantShape || fam == .major) && targetInKey && degree != 7 {
-                source = .secondaryDominant(target: target)
-            } else if mask & ~modalMixture(key) & 0xFFF == 0 {
-                source = .borrowed
-            } else {
-                source = .chromatic
-            }
-        }
-        let function = self.function(degree: degree, shape: shape, source: source, minor: key.minor)
-        let tension = self.tension(degree: degree, shape: shape, function: function, source: source)
-        return ChordInKey(roman: roman, function: function, source: source, degree: degree, tension: tension)
-    }
-
-    /// The modes a borrowed chord commonly comes from: parallel minor / major, dorian, phrygian
-    /// (♭II) and mixolydian (♭VII).
-    static func modalMixture(_ key: TonalCenter) -> UInt16 {
-        let r = key.root
-        var m = TonalReading.minorMask(r) | TonalReading.majorMask(r)
-        m |= MusicScale.named("dorian").mask(root: ((r % 12) + 12) % 12)
-        m |= UInt16(1) << UInt16((r + 1) % 12)
-        return m
-    }
-
-    static func function(degree: Int, shape: ChordShape, source: ChordSource, minor: Bool) -> HarmonicFunction {
-        let fam = shape.family
-        switch source {
-        case .secondaryDominant: return .dominant
-        case .chromatic:
-            if fam == .diminished || fam == .dominant { return .dominant }
-            return .chromatic
-        default: break
-        }
-        switch degree {
-        case 0: return fam == .dominant ? .dominant : .tonic          // I7 heads to IV
-        case 3: return minor ? .tonic : .predominant                   // ♭III
-        case 4: return .tonic                                          // iii
-        case 9: return fam == .minor || fam == .power ? .tonic : .predominant   // vi
-        case 8: return .predominant                                    // ♭VI
-        case 2, 5, 1: return .predominant                              // ii, IV, ♭II
-        case 7, 11: return .dominant                                   // V, vii°
-        case 10: return minor ? .dominant : .predominant               // ♭VII
-        default: return .chromatic
-        }
-    }
-
-    static func tension(degree: Int, shape: ChordShape, function: HarmonicFunction, source: ChordSource) -> Double {
-        var t: Double
-        switch function {
-        case .tonic: t = degree == 0 ? 0 : (degree == 9 ? 0.15 : 0.25)
-        case .predominant: t = degree == 2 ? 0.42 : 0.36
-        case .dominant: t = 0.7
-        case .chromatic: t = 0.55
-        }
-        switch shape.family {
-        case .dominant where function == .dominant: t += 0.1
-        case .diminished, .halfDiminished: t += 0.12
-        case .augmented: t += 0.15
-        case .suspended: t += 0.05
-        default: break
-        }
-        if ["7b9", "7#9", "7alt", "7#5", "7b5"].contains(shape.id) { t += 0.12 }
-        if case .borrowed = source { t += 0.08 }
-        if case .chromatic = source { t += 0.1 }
-        return min(1, t)
     }
 }

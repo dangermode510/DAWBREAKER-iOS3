@@ -10,12 +10,6 @@ import UIKit
 extension Session {
     // MARK: Settings
 
-    /// The project-owned monitoring insert, if the Stereo Out master has one.
-    var masterSpacesInstanceID: UUID? {
-        project.master.rack.slots.compactMap { $0 }
-            .first { $0.source.internalTypeID == SpacesFX.typeID }?.instanceID
-    }
-
     /// Changes Settings › Project. Saved with the project, not an undo step; the engine,
     /// metronome, tuning and MIDI clock follow at once.
     func updateSettings(_ change: (inout ProjectSettings) -> Void) {
@@ -113,15 +107,6 @@ extension Session {
         syncInputMonitoring()
         settingsVersion += 1
         structureVersion += 1
-    }
-
-    /// A listening preference changes without rebuilding the song graph or creating project undo.
-    func spacesChanged(_ change: (inout SpacesSettings) -> Void) {
-        var settings = AppSettings.shared.spaces
-        change(&settings)
-        AppSettings.shared.spaces = settings
-        engine.setSpaces(settings)
-        settingsVersion += 1
     }
 
     /// Settings › App › Audio › Input Gain (−30 … +30 dB). The interface's own gain, where iOS

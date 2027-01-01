@@ -8,8 +8,8 @@ trap 'rm -rf "$work"' EXIT
  echo 'import Foundation'
  echo 'enum MusicalKey { static let noteNames = ["C","Db","D","Eb","E","F","Gb","G","Ab","A","Bb","B"] }'
  echo 'struct MusicScale { var degrees: [Int] }'
- awk '/^enum ChordFamily/,/^}/' "$app/Model/ChordAssistTheory.swift"
- awk '/^struct ChordShape/,/^}/' "$app/Model/ChordAssistTheory.swift"
+ awk '/^enum ChordFamily/,/^}/' "$app/Model/ChordTheory.swift"
+ awk '/^struct ChordShape/,/^}/' "$app/Model/ChordTheory.swift"
  awk '/^struct SurfaceChord:/,/^}/' "$app/UI/PlaySurfaceView.swift"
  awk '/^enum SurfaceChordLayout:/,/^}/' "$app/UI/PlaySurfaceView.swift"
  awk '/^enum SurfaceChordTyping/,/^}/' "$app/UI/PlaySurfaceView.swift"

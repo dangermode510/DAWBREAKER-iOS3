@@ -250,7 +250,6 @@ struct AppAudioPane: View {
     @ObservedObject private var app = AppSettings.shared
     @State private var tab = "Devices"
     @State private var bufferChoice = AudioEngine.defaultBufferFrames
-    @State private var showSpaces = false
 
     var body: some View {
         let _ = session.settingsVersion
@@ -259,7 +258,6 @@ struct AppAudioPane: View {
             if tab == "Devices" { devices } else { general }
         }
         .onAppear { bufferChoice = session.engine.preferredBufferFrames }
-        .sheet(isPresented: $showSpaces) { SpacesPanel().environmentObject(session) }
     }
 
     @ViewBuilder private var devices: some View {
@@ -346,15 +344,6 @@ struct AppAudioPane: View {
             SettingsRow(title: "Exclusive Audio Focus", last: true) { SettingsSwitch(isOn: session.appBinding(\.exclusiveAudioFocus)) }
         }
         inputMonitoringRows
-        SettingsSection(header: "Spaces", footer: "Use the Spaces Audio FX on Stereo Out for project-owned monitoring. Its Export Bypass is on by default. The separate live monitor is absent from export. Room curves are translation checks; import a measured headphone response for correction.") {
-            SettingsRow(title: "Monitor Translation", last: true) {
-                Button("OPEN SPACES") {
-                    if let instanceID = session.masterSpacesInstanceID { session.openPluginWindow(instanceID) }
-                    else { showSpaces = true }
-                }
-                    .font(.system(size: 14, weight: .semibold)).foregroundStyle(Hardware.accent)
-            }
-        }
         immersiveRows
         delayCompensationRows
         recordingLatencyRows

@@ -75,14 +75,28 @@ enum TimelineSelfTest {
         // R LANE SELECT: the Tracks area's drag-select keeps its start in song terms, so the box
         // grows to the song point under a still finger while the lanes scroll.
         do {
-            var s = LaneSelect(kind: .box, lane: nil, startBeat: 8, startY: 100, finger: CGPoint(x: 960, y: 400), pressAt: 1)
+            var s = LaneSelect(kind: .box, lane: nil, start: CGPoint(x: 96, y: 100),
+                               finger: CGPoint(x: 960, y: 400), beats: 4, y: 0, pointsPerBeat: 24, pressAt: 1)
             let before = s.end(beats: 4, y: 0, pointsPerBeat: 24)
             let after = s.end(beats: 12, y: 200, pointsPerBeat: 24)
             check(before.beat == 44 && before.y == 400 && after.beat == 52 && after.y == 600,
                   "R LANE SELECT: the box's end follows the scroll under a finger that holds still")
-            check(s.heading(beats: 4, y: 0, pointsPerBeat: 24) == CGSize(width: 864, height: 300)
-                  && s.heading(beats: 40, y: 0, pointsPerBeat: 24).width > 0,
-                  "R LANE SELECT: the drag keeps heading the way it went while the lanes scroll on")
+            check(s.heading == CGSize(width: 864, height: 300),
+                  "R LANE SELECT: physical heading is independent of scrolling underneath")
+            check(s.startBeat == 8 && s.startY == 100, "R LANE SELECT: selection has a fixed song anchor")
+            var atEdge = LaneSelect(kind: .box, lane: nil, start: CGPoint(x: 970, y: 390),
+                                    finger: CGPoint(x: 970, y: 390), beats: 56, y: 1200, pointsPerBeat: 80, pressAt: 2)
+            let resize = CGRect(x: 0, y: 0, width: 980, height: 400)
+            check(!EdgeScroll.atEdge(finger: atEdge.finger, heading: atEdge.heading, view: resize),
+                  "R LANE SELECT: a stationary finger near an edge cannot start scrolling because the page changed")
+            atEdge.finger.x = 960
+            atEdge.finger.y = 385
+            check(!EdgeScroll.atEdge(finger: atEdge.finger, heading: atEdge.heading, view: resize),
+                  "R LANE SELECT: moving away from an edge must keep the viewport still")
+            atEdge.finger.x = 979
+            atEdge.finger.y = 399
+            check(EdgeScroll.atEdge(finger: atEdge.finger, heading: atEdge.heading, view: resize),
+                  "R LANE SELECT: intentional edge scroll still works in both directions")
             s.finger = CGPoint(x: -30, y: 10)
             check(s.end(beats: 0, y: 0, pointsPerBeat: 24).beat == 0, "R LANE SELECT: never before bar 1")
         }

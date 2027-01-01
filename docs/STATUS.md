@@ -8,6 +8,15 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2027-01-01): Chord Assist retired
+
+- Removed the automatic Next Chord sparkle, suggestion bubble, empty-grid hold gesture,
+  suggestion audition/insert path and App Settings page. Previously created chord clips remain
+  ordinary editable MIDI. Stamp Chord, selected chord names, Chord Track, chord patterns, Play
+  Surface including Nitrous, and Step Sequencer follow-chord tools remain available.
+- The old device-only preference is no longer read or written. No saved-song format change or
+  conversion is required; previously inserted notes already used the ordinary MIDI note model.
+
 ## What changed (2026-12-29): Lighter reverbs, GLUE and modulation effects
 
 - The reverbs' wet return (pre-delay sync, ducking, wet EQ) and the GLUE bus compressor

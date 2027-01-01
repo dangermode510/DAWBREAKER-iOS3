@@ -647,7 +647,7 @@ enum SelfTest {
             Stage("TrackPlayback") { check in TrackPlaybackSelfTest.run(check) },
             Stage("MasterPitch") { check in MasterPitchModelSelfTest.run(check) },
             Stage("RegionQuantize") { check in RegionQuantizeSelfTest.run(check) },
-            Stage("ClipTrim") { check in ClipTrimSelfTest.run(check) },
+            Stage("ClipTrim") { check in ClipTrimSelfTest.run(check); midiGroupTrimRegressions(check) },
             Stage("VelocityParity") { check in VelocityParitySelfTest.run(check) },
             Stage("VelocityColours") { check in VelocityColoursSelfTest.run(check) },
             Stage("PluginControls") { check in PluginControlsSelfTest.run(check) },
@@ -659,8 +659,8 @@ enum SelfTest {
             Stage("MixerFolder") { check in MixerFolderSelfTest.run(check) },
             Stage("GhostNotes") { check in GhostNotesSelfTest.run(check) },
             Stage("RollJoin") { check in RollJoinSelfTest.run(check) },
-            Stage("ChordAssist") { check in ChordAssistSelfTest.run(check) },
-            Stage("chordAssistSession") { check in chordAssistSessionRegressions(check) },
+            Stage("ChordTheory") { check in ChordTheorySelfTest.run(check) },
+            Stage("ChordTools") { check in chordToolsSessionRegressions(check) },
             Stage("rollJoinSession") { check in rollJoinSessionRegressions(check) },
             Stage("midiLearn") { check in midiLearnRegressions(check) },
             Stage("transportButton") { check in transportButtonRegressions(check) },
@@ -1979,6 +1979,8 @@ enum SelfTest {
         // opened windows under it); the lift does, to the track of the top-left clip it touched.
         s.select(s.project.master.id)
         let focusBefore = s.selectedChannelID
+        s.scrollBeats = 8; s.scrollY = 56
+        let scrollBefore = (s.scrollBeats, s.scrollY)
         s.updateRubberBand(RubberBand(startBeat: 1, endBeat: 3, startY: 0, endY: 1_000_000), keeping: [])
         let lead = s.rubberBandLead
         let heldDuringDrag = s.selectedChannelID == focusBefore && lead != nil
@@ -1987,6 +1989,17 @@ enum SelfTest {
         check(heldDuringDrag && s.rubberBandLead == nil
               && (!AppSettings.shared.selectTrackOnRegionSelection || s.selectedChannelID == leadTrack),
               "R DRAG-SELECT: the box must leave the focused track alone until the finger lifts, then focus the first clip's track")
+        check(s.arrangeScroll.preservesSelectionViewport && s.scrollBeats == scrollBefore.0 && s.scrollY == scrollBefore.1,
+              "R DRAG-SELECT: picking a group does not reveal the new focus or scroll either axis")
+        s.selectRegionForTap(r1.id)
+        s.toggleRegionInSelection(r3.id)
+        check(s.selectedRegionIDs == [r1.id, r3.id] && s.selectedRegionID == r3.id &&
+              s.arrangeScroll.preservesSelectionViewport && s.scrollBeats == scrollBefore.0 && s.scrollY == scrollBefore.1,
+              "R DRAG-SELECT: additive picks across tracks preserve both scroll axes")
+        s.selectRegionForTap(r2.id)
+        s.cancelRubberBand(restoring: [r1.id, r3.id], primary: r3.id)
+        check(s.selectedRegionIDs == [r1.id, r3.id] && s.selectedRegionID == r3.id,
+              "R DRAG-SELECT: interrupting a box restores the exact group and its primary clip")
         s.selectedRegionIDs = [r1.id, r3.id]; s.selectedRegionID = r1.id
         check(s.groupSelection(containing: r1.id) == [r1.id, r3.id] && s.groupSelection(containing: r2.id) == nil,
               "R DRAG-SELECT: only a region inside the selection drags the group")
