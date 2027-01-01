@@ -43,7 +43,8 @@ for _ in 0..<100 {
 }
 for _ in 0..<100 {
     let done = ManagedAtomic(false)
-    let simultaneous = AUv3ParameterChanges(writable: all, serial: serial)
+    let hint = AUv3ObserverWork()
+    let simultaneous = AUv3ParameterChanges(writable: all, serial: serial, work: hint)
     DispatchQueue.global().async {
         DispatchQueue.concurrentPerform(iterations: 64) { i in
             for _ in 0..<100 { simultaneous.recordMove(UInt64(i)); simultaneous.recordTouch(UInt64(i)) }
@@ -52,6 +53,7 @@ for _ in 0..<100 {
     }
     var moved = Set<UInt64>(), touched = Set<UInt64>()
     func collect() {
+        guard hint.take() else { return }
         if let d = simultaneous.drain() {
             if let m = d.moved { moved.formUnion(m) } else { fatalError("unexpected overflow") }
             touched.formUnion(d.touches.map(\.address))
@@ -62,6 +64,14 @@ for _ in 0..<100 {
     check(moved.count == 64 && touched.count == 64, "producer/drain interleavings")
     check(simultaneous.drain() == nil, "no stranded work after producers finish")
 }
+let sharedWork = AUv3ObserverWork()
+let idle1 = AUv3ParameterChanges(writable: [1], serial: serial, work: sharedWork)
+let idle2 = AUv3ParameterChanges(writable: [2], serial: serial, work: sharedWork)
+idle1.recordMove(2); idle2.recordTouch(1)
+check(!sharedWork.take(), "unknown/read-only does not wake pump")
+idle1.recordTouch(1); idle2.recordMove(2)
+check(sharedWork.take() && !sharedWork.take(), "one shared wake for multiple AUs")
+check(idle1.drain()?.touches.first?.address == 1 && idle2.drain()?.moved == [2], "shared wake delivers both")
 let old = AUv3ParameterChanges(writable: [7], serial: serial)
 let replaced = AUv3ParameterChanges(writable: [9], serial: serial)
 old.recordMove(7); old.recordTouch(7)

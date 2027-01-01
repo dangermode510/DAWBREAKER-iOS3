@@ -15,6 +15,8 @@ assert "unit.observe(\\.parameterTree" in host
 assert "observedParameterTree?.removeParameterObserver(token)" in host
 assert "RunLoop.main.add(timer, forMode: .common)" in host
 assert host.count("Timer(timeInterval:") == 1
+assert "guard work.take() else { return }" in host
+assert "cleanupTicks >= 60" in host
 assert "if unit.component" not in callback
 assert engine.count(".stopParameterObservation()") == 4
 assert engine.count("self.units[instanceID] === u") == 4
