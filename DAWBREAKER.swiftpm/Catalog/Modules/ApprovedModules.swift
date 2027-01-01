@@ -1,5 +1,8 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
+#if canImport(DAWNative)
+import DAWNative
+#endif
 
 // MARK: - The sixteen modules with approved faceplate art (locked 1:1)
 //
@@ -706,6 +709,13 @@ final class OverModule: ModuleBase {
     private var driveEnv = DAWEnvelopeFollower()
     private(set) var driveLevel: Float = 0
     private var driveRamp = GainRamp(), levelRamp = GainRamp(), mixRamp = GainRamp()
+    private let osL = Oversampler2x(), osR = Oversampler2x(), lanes = ChunkLanes(4)
+    private let dryL = DelayLine(), dryR = DelayLine(), cleanL = DelayLine(), cleanR = DelayLine()
+    override var latencySamples: Int { Oversampler2x.latency }
+    override func setup() {
+        dryL.prepare(maxSeconds: 0.01, sampleRate: sampleRate); dryR.prepare(maxSeconds: 0.01, sampleRate: sampleRate)
+        cleanL.prepare(maxSeconds: 0.01, sampleRate: sampleRate); cleanR.prepare(maxSeconds: 0.01, sampleRate: sampleRate)
+    }
     override func update() {
         driveRamp.set(Float(DialLaw.overDrive(Double(p(I.drive))))); levelRamp.set(Float(DialLaw.overLevel(Double(p(I.level))))); mixRamp.set(MixLaw.wet(p(I.mix) / 100))
         tone.set(.lowpass, frequency: DialLaw.overToneHz(Double(p(I.tone))), q: 0.7, sampleRate: sampleRate)
@@ -716,26 +726,44 @@ final class OverModule: ModuleBase {
         hump.set(.highpass, frequency: 720, q: 0.6, sampleRate: sampleRate)
         driveEnv.set(attack: 0.005, release: 0.3, sampleRate: sampleRate)
     }
-    override func reset() { super.reset(); tone.reset(); pre.reset(); hump.reset(); dc.reset(); dc2.reset(); driveEnv.reset(); driveRamp.snap(); levelRamp.snap(); mixRamp.snap() }
+    override func reset() {
+        super.reset(); tone.reset(); pre.reset(); hump.reset(); dc.reset(); dc2.reset(); driveEnv.reset()
+        driveRamp.snap(); levelRamp.snap(); mixRamp.snap(); osL.reset(); osR.reset()
+        dryL.reset(); dryR.reset(); cleanL.reset(); cleanR.reset()
+    }
     override func render(_ b: StereoBlock) {
         let diode = step(I.circuit) == 1
         driveRamp.begin(frames: b.frames); levelRamp.begin(frames: b.frames); mixRamp.begin(frames: b.frames)
-        var pk: Float = 0
-        for i in 0..<b.frames {
-            let d = driveRamp.next(), o = levelRamp.next(), mix = mixRamp.next()
-            var l = pre.l.process(b.left[i]), r = pre.r.process(b.right[i])
-            if diode {
-                let hl = hump.l.process(l), hr = hump.r.process(r)
-                let cl = Shaper.fuzz(hl * d), cr = Shaper.fuzz(hr * d)
-                pk = max(pk, driveEnv.process(max(abs(hl * d), abs(hr * d))))
-                l = (l - hl) * 0.6 + cl; r = (r - hr) * 0.6 + cr      // clean lows + clipped mids/highs
-            } else {
-                l *= d; r *= d
-                pk = max(pk, driveEnv.process(max(abs(l), abs(r))))
-                l = Shaper.tube(l, bias: 0.15); r = Shaper.tube(r, bias: 0.15)
+        var pk: Float = 0, done = 0
+        let delay = Oversampler2x.latency + 1 // readInt after push
+        while done < b.frames {
+            let n = min(Oversampler2x.chunk, b.frames - done), l = b.left + done, r = b.right + done
+            let dl = lanes[0], dr = lanes[1], cl = lanes[2], cr = lanes[3]
+            for i in 0..<n {
+                dryL.push(l[i]); dryR.push(r[i]); dl[i] = dryL.readInt(delay); dr[i] = dryR.readInt(delay)
+                var x = pre.l.process(l[i]), y = pre.r.process(r[i])
+                if diode {
+                    let hl = hump.l.process(x), hr = hump.r.process(y)
+                    cleanL.push((x - hl) * 0.6); cleanR.push((y - hr) * 0.6)
+                    x = hl; y = hr
+                } else {
+                    cleanL.push(0); cleanR.push(0)
+                }
+                cl[i] = cleanL.readInt(delay); cr[i] = cleanR.readInt(delay)
+                let d = driveRamp.next()
+                l[i] = x * d; r[i] = y * d
+                pk = max(pk, driveEnv.process(max(abs(l[i]), abs(r[i]))))
             }
-            let wl = tone.l.process(dc.process(l)) * o, wr = tone.r.process(dc2.process(r)) * o
-            b.left[i] = lerp(b.left[i], wl, mix); b.right[i] = lerp(b.right[i], wr, mix)
+            Oversampler2x.oversampled(osL, l, osR, r, n) { wl, wr, _ in
+                daw_over_2x(diode ? 1 : 0, wl, n); daw_over_2x(diode ? 1 : 0, wr, n)
+            }
+            for i in 0..<n {
+                let o = levelRamp.next(), mix = mixRamp.next()
+                let wl = tone.l.process(dc.process(l[i] + cl[i])) * o
+                let wr = tone.r.process(dc2.process(r[i] + cr[i])) * o
+                l[i] = lerp(dl[i], wl, mix); r[i] = lerp(dr[i], wr, mix)
+            }
+            done += n
         }
         driveLevel = pk
     }

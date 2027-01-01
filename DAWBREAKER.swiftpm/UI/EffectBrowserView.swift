@@ -566,7 +566,7 @@ struct BrowserPanel: View {
             Spacer(minLength: 4)
             Button {
                 registry.rescan()
-                LibraryIndex.shared.prepare(session: session)
+                LibraryIndex.shared.prepare(session: session, force: true)
             } label: {
                 Image(systemName: "arrow.clockwise").font(.system(size: 15, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
                     .frame(width: 40, height: 40).contentShape(Rectangle())

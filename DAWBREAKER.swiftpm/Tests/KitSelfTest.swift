@@ -1555,14 +1555,17 @@ extension KitSelfTest {
         }
 
         // The Exciter is not a second fixed EQ: its harmonic controls change
-        // the waveform. Mix/harmonics zero must restore a clean, exact wire.
+        // the waveform. Zero harmonics must be exact dry after the reported FIR delay.
         do {
             let input = sine(1200, 0.35)
-            let (dry, _) = runEffect(StockExciterDSP(), StockExciter.ix,
+            let exciter = StockExciterDSP()
+            let (dry, _) = runEffect(exciter, StockExciter.ix,
                                       ["exciter.harmonics": 0, "exciter.output": 0],
                                       seconds: 0.20, signal: input)
-            check(dry.indices.allSatisfy { abs(dry[$0] - input($0).0) < 1e-6 },
-                  "R STOCK: Exciter 0 harmonics is an untouched wire")
+            let latency = exciter.latencySamples
+            check(latency == Oversampler2x.latency && dry.indices.allSatisfy {
+                abs(dry[$0] - ($0 < latency ? 0 : input($0 - latency).0)) < 1e-6
+            }, "R STOCK: Exciter 0 harmonics is exact dry at its reported FIR latency")
             let (wet, _) = runEffect(StockExciterDSP(), StockExciter.ix,
                                       ["exciter.harmonics": 100, "exciter.drive": 80,
                                        "exciter.frequency": 1800, "exciter.output": 0],

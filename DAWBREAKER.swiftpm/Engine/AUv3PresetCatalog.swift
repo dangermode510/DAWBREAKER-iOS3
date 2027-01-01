@@ -42,6 +42,9 @@ final class AUv3PresetCatalog: ObservableObject {
     /// Asked before each load: true = the app is busy (playing / recording), wait.
     private var busy: () -> Bool = { false }
     private var indexRefreshQueued = false
+    private var retryQueued = false
+    private var saveQueued = false
+    private weak var deferredLiveSession: Session?
 
     private init() {}
 
@@ -82,7 +85,7 @@ final class AUv3PresetCatalog: ObservableObject {
         busy = { [weak session] in
             guard let session else { return false }
             let t = session.engine.publishedTransport
-            return t.playing || t.recording
+            return t.playing || t.recording || session.engine.midiInput.heldKeys.performanceStatus().active
         }
         let installed = AUv3PresetCatalog.installed(session.plugins)
         guard cacheLoaded else {
@@ -115,13 +118,14 @@ final class AUv3PresetCatalog: ObservableObject {
             let kept = AUv3PresetList.installedOnly(sheets, installed: list)
             if kept.count != sheets.count { sheets = kept; saveCache() }
         }
-        refreshLive(session)
+        if busy() { deferredLiveSession = session }
+        else { deferredLiveSession = nil; refreshLive(session) }
         let keys = AUv3PresetList.toRead(installed: list, cache: sheets, everything: everything)
         let queued = Set(pending.map { $0.component.fourCharCodes })
         let fresh = keys.compactMap { k in installed.first { $0.0.fourCharCodes == k } }
             .filter { !queued.contains($0.0.fourCharCodes) && $0.0.fourCharCodes != readingKey }
             .map { Job(component: $0.0, kind: $0.1) }
-        guard !fresh.isEmpty else { return }
+        guard !fresh.isEmpty else { next(); return }
         if reading == nil && pending.isEmpty { done = 0; total = 0 }
         pending += fresh
         total += fresh.count
@@ -132,13 +136,24 @@ final class AUv3PresetCatalog: ObservableObject {
 
     private func next() {
         guard reading == nil else { return }
-        guard let job = pending.first else { waitingForStop = false; return }
+        guard !pending.isEmpty || deferredLiveSession != nil else { waitingForStop = false; return }
         if busy() {
-            waitingForStop = true
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.next() }
+            if !waitingForStop { waitingForStop = true }
+            guard !retryQueued else { return }
+            retryQueued = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+                guard let self else { return }
+                self.retryQueued = false
+                self.next()
+            }
             return
         }
-        waitingForStop = false
+        if waitingForStop { waitingForStop = false }
+        if let session = deferredLiveSession {
+            deferredLiveSession = nil
+            refreshLive(session)
+        }
+        guard let job = pending.first else { return }
         pending.removeFirst()
         reading = job.component.name
         readingKey = job.component.fourCharCodes
@@ -207,17 +222,26 @@ final class AUv3PresetCatalog: ObservableObject {
     private func scheduleIndexRefresh() {
         guard !indexRefreshQueued else { return }
         indexRefreshQueued = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + (busy() ? 1 : 0.3)) { [weak self] in
             guard let self else { return }
             self.indexRefreshQueued = false
+            if self.busy() { self.scheduleIndexRefresh(); return }
             LibraryIndex.shared.refreshAUv3Presets(Array(self.sheets.values))
         }
     }
 
     private func saveCache() {
-        guard let data = AUv3PresetList.encode(sheets) else { return }
-        let url = AUv3PresetCatalog.cacheURL
-        AUv3PresetCatalog.disk.async { try? data.write(to: url, options: .atomic) }
+        guard !saveQueued else { return }
+        saveQueued = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+            guard let self else { return }
+            self.saveQueued = false
+            let snapshot = self.sheets
+            AUv3PresetCatalog.disk.async {
+                guard let data = AUv3PresetList.encode(snapshot) else { return }
+                try? data.write(to: AUv3PresetCatalog.cacheURL, options: .atomic)
+            }
+        }
     }
 
     // MARK: Lookups

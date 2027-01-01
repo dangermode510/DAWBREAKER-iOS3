@@ -1,0 +1,55 @@
+name: Live performance and aliasing regression
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'DAWBREAKER.swiftpm/Engine/**'
+      - 'DAWBREAKER.swiftpm/Model/AudioAnalysisCenter.swift'
+      - 'DAWBREAKER.swiftpm/Model/AutoAnalysis.swift'
+      - 'DAWBREAKER.swiftpm/Model/LibrarySearch.swift'
+      - 'DAWBREAKER.swiftpm/UI/KeyHost.swift'
+      - 'DAWBREAKER.swiftpm/UI/LibrarySearchView.swift'
+      - 'DAWBREAKER.swiftpm/UI/EffectBrowserView.swift'
+      - 'DAWBREAKER.swiftpm/UI/AltMixer.swift'
+      - 'DAWBREAKER.swiftpm/Catalog/Modules/**'
+      - 'DAWBREAKER.swiftpm/Native/**'
+      - 'DAWBREAKER.swiftpm/Tests/AutoAnalysisSelfTest.swift'
+      - 'DAWBREAKER.swiftpm/Tests/KitSelfTest.swift'
+      - 'tools/aliasing/**'
+      - 'tools/autoanalysis/**'
+      - 'tools/mixer/**'
+      - 'tools/soundlock/**'
+      - '.github/workflows/live-reliability-regression.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  live-and-ui:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: git rev-parse HEAD 'HEAD^{tree}' && swiftc --version
+      - run: sh tools/autoanalysis/check.sh
+      - run: sh tools/mixer/check.sh
+      - run: |
+          swiftc -frontend -parse DAWBREAKER.swiftpm/Engine/{HeldKeys,AUv3PresetCatalog}.swift DAWBREAKER.swiftpm/Model/{AudioAnalysisCenter,AutoAnalysis,LibrarySearch}.swift DAWBREAKER.swiftpm/UI/{EffectBrowserView,LibrarySearchView,KeyHost,AltMixer}.swift DAWBREAKER.swiftpm/Tests/AutoAnalysisSelfTest.swift
+  spectral:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: sh tools/aliasing/check.sh
+      - run: swiftc -frontend -parse DAWBREAKER.swiftpm/Engine/Kit/EverydayFXDSP.swift DAWBREAKER.swiftpm/Catalog/Modules/{ToneModules,ApprovedModules}.swift DAWBREAKER.swiftpm/Tests/KitSelfTest.swift
+  sound-fingerprints:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: SL_PART='modules stock' sh tools/soundlock/check.sh

@@ -18,23 +18,27 @@ final class HeldKeys {
     private let lock = NSLock()
     private var counts = [UInt8](repeating: 0, count: 128)
     private var notifyPending = false
+    private var lastPerformanceInput = -Double.infinity
+    static let performanceTail: TimeInterval = 2
     /// Where change notifications go: the main queue in the app, inline in tests.
     var deliver: (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }
 
     /// Any thread (never audio). One MIDI message as `MIDIInput.push` receives it.
-    func note(status: UInt8, data1: UInt8, data2: UInt8) {
+    func note(status: UInt8, data1: UInt8, data2: UInt8, now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
         let command = status & 0xF0
         let p = Int(data1 & 0x7F)
         var changed = false
         lock.lock()
         switch command {
         case 0x90 where data2 > 0:
+            lastPerformanceInput = now
             if counts[p] < 255 { counts[p] += 1 }
             changed = counts[p] == 1
         case 0x80, 0x90:
-            if counts[p] > 0 { counts[p] -= 1; changed = counts[p] == 0 }
+            if counts[p] > 0 { lastPerformanceInput = now; counts[p] -= 1; changed = counts[p] == 0 }
         case 0xB0 where data1 == 123 || data1 == 120:      // All Notes / All Sound Off
             changed = counts.contains { $0 > 0 }
+            if changed { lastPerformanceInput = now }
             for i in 0..<128 { counts[i] = 0 }
         default:
             break
@@ -49,6 +53,15 @@ final class HeldKeys {
                 NotificationCenter.default.post(name: HeldKeys.changed, object: self)
             }
         }
+    }
+
+    /// Non-audio threads only. Held notes take priority over background work, even with the
+    /// transport stopped; the release grace period protects sounding instrument tails.
+    func performanceStatus(at now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> (active: Bool, resumeAfter: TimeInterval?) {
+        lock.lock(); defer { lock.unlock() }
+        if counts.contains(where: { $0 > 0 }) { return (true, nil) }
+        let remaining = Self.performanceTail - (now - lastPerformanceInput)
+        return remaining > 0 ? (true, remaining) : (false, nil)
     }
 
     /// Any thread. Is this key down from any source?

@@ -1,5 +1,8 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
+#if canImport(DAWNative)
+import DAWNative
+#endif
 
 // MARK: - Three independent STOCK Audio FX (never 500-series modules)
 //
@@ -136,29 +139,31 @@ enum StockExciter {
     enum Meter { static let amount = 0, left = 1, right = 2 }
 }
 
-// Harmonics-only parallel exciter. An adjustable high-pass extracts the high
-// band, saturation produces extra partials, then a DC-blocked difference is
-// blended INTO the original. At HARMONICS=0 the pass-through is identical.
+// Harmonics-only parallel exciter. The saturation is sampled at 2x and the
+// original path is aligned to the FIR's exact latency; zero harmonics is pure delayed dry.
 final class StockExciterDSP: KitEffectDSP {
     private var sampleRate: Float = 48000
     private var lowL: Float = 0, lowR: Float = 0
-    private var evenL = EvenHarmonic(), evenR = EvenHarmonic()
+    private var evenL: Float = 0, evenR: Float = 0, evenK: Float = 0
+    private let osL = Oversampler2x(), osR = Oversampler2x(), lanes = ChunkLanes(2)
+    private let dryL = DelayLine(), dryR = DelayLine()
     private var dcL = DCBlocker(), dcR = DCBlocker()
     private var gain = GainRamp(), amount = GainRamp()
     private var lastL: Float = 0, lastR: Float = 0
-    var latencySamples: Int { 0 }
+    var latencySamples: Int { Oversampler2x.latency }
 
     func prepare(sampleRate: Double, maximumFrames: Int) {
         self.sampleRate = Float(max(sampleRate, 8000))
-        evenL.set(sampleRate: sampleRate)
-        evenR.set(sampleRate: sampleRate)
+        evenK = Float(1 - exp(-1 / (0.01 * 2 * Double(self.sampleRate))))
+        dryL.prepare(maxSeconds: 0.01, sampleRate: Double(self.sampleRate))
+        dryR.prepare(maxSeconds: 0.01, sampleRate: Double(self.sampleRate))
         dcL.set(cornerHz: 10, sampleRate: sampleRate)
         dcR.set(cornerHz: 10, sampleRate: sampleRate)
         reset()
     }
     func reset() {
-        lowL = 0; lowR = 0
-        evenL.reset(); evenR.reset(); dcL.reset(); dcR.reset()
+        lowL = 0; lowR = 0; evenL = 0; evenR = 0
+        osL.reset(); osR.reset(); dryL.reset(); dryR.reset(); dcL.reset(); dcR.reset()
         gain.snap(); amount.snap()
         lastL = 0; lastR = 0
     }
@@ -170,22 +175,29 @@ final class StockExciterDSP: KitEffectDSP {
         let intensity = v.f(StockExciter.harmonics) / 100 * v.f(StockExciter.mix) / 100
         amount.set(intensity); amount.begin(frames: block.frames)
         gain.set(KitMath.dbGain(v.f(StockExciter.output))); gain.begin(frames: block.frames)
-        var meterL: Float = 0, meterR: Float = 0
-        for i in 0..<block.frames {
-            let l = block.left[i], r = block.right[i]
-            lowL += lp * (l - lowL); lowR += lp * (r - lowR)
-            let hL = (l - lowL) * drive, hR = (r - lowR) * drive
-            // WARM: even-order overtones without a DC step.
-            // AIR: odd-order overtones from the difference to the linear high band.
-            let extraL = warm ? evenL.process(hL, amount: 0.35) - hL : hL - Shaper.tanhFast(hL)
-            let extraR = warm ? evenR.process(hR, amount: 0.35) - hR : hR - Shaper.tanhFast(hR)
-            let harmL = dcL.process(extraL) * 0.28
-            let harmR = dcR.process(extraR) * 0.28
-            let wet = amount.next(), out = gain.next()
-            block.left[i] = (l + harmL * wet) * out
-            block.right[i] = (r + harmR * wet) * out
-            meterL = max(meterL, abs(harmL * wet))
-            meterR = max(meterR, abs(harmR * wet))
+        var meterL: Float = 0, meterR: Float = 0, done = 0
+        let delay = Oversampler2x.latency + 1 // readInt after push
+        while done < block.frames {
+            let n = min(Oversampler2x.chunk, block.frames - done)
+            let l = block.left + done, r = block.right + done, dl = lanes[0], dr = lanes[1]
+            for i in 0..<n {
+                let x = l[i], y = r[i]
+                dryL.push(x); dryR.push(y); dl[i] = dryL.readInt(delay); dr[i] = dryR.readInt(delay)
+                lowL += lp * (x - lowL); lowR += lp * (y - lowR)
+                l[i] = (x - lowL) * drive; r[i] = (y - lowR) * drive
+            }
+            Oversampler2x.oversampled(osL, l, osR, r, n) { wl, wr, _ in
+                daw_exciter_2x(&evenL, evenK, warm ? 1 : 0, wl, n)
+                daw_exciter_2x(&evenR, evenK, warm ? 1 : 0, wr, n)
+            }
+            for i in 0..<n {
+                let harmL = dcL.process(l[i]) * 0.28, harmR = dcR.process(r[i]) * 0.28
+                let wet = amount.next(), out = gain.next()
+                l[i] = (dl[i] + harmL * wet) * out
+                r[i] = (dr[i] + harmR * wet) * out
+                meterL = max(meterL, abs(harmL * wet)); meterR = max(meterR, abs(harmR * wet))
+            }
+            done += n
         }
         lastL = meterL; lastR = meterR
     }

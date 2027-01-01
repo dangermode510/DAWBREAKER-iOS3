@@ -494,6 +494,11 @@ typedef struct { float a, z; } daw_onepole;
 /// DCBlocker: last input, last output, pole.
 typedef struct { float x1, y1, r; } daw_dcblock;
 
+/// Stock EDGE / OVER / EXCITER nonlinear stages. Input is the existing 2x FIR buffer.
+void daw_edge_2x(const float *soft, float *x2, long frames);
+void daw_over_2x(int diode, float *x2, long frames);
+void daw_exciter_2x(float *meanSquare, float k, int warm, float *x2, long frames);
+
 /// TAPE CASSETTE's tape: pre-emphasis, drive / headroom into the soft transfer, de-emphasis.
 void daw_tape_2x(daw_biquad *pre, daw_biquad *de, const float *drive, const float *headroom,
                  float *x2, long frames);

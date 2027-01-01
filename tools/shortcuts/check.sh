@@ -129,6 +129,6 @@ SWIFT
 "$swiftc" -parse "$app/UI/KeyHost.swift" "$app/DAWBREAKERApp.swift"
 grep -qF 'WindowSpace.host?.observeCapsEvent(event)' "$app/DAWBREAKERApp.swift"
 grep -qF 'flagsOn: event.modifierFlags.contains(.alphaShift)' "$app/UI/KeyHost.swift"
-grep -qF 'self?.capsGameController(pressed, at: now)' "$app/UI/KeyHost.swift"
+grep -qF 'self.dispatchGameKey(at: now) { self.capsGameController(pressed, at: now) }' "$app/UI/KeyHost.swift"
 grep -qF 'if !typingActive && !nitrousTypingActive { releaseAll() }' "$app/UI/KeyHost.swift"
 echo "R CAPS LOCK: app event, GameController, and immediate note-off wiring pass"
