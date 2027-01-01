@@ -1,0 +1,40 @@
+name: Q-Sampler varispeed aliasing regression
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'DAWBREAKER.swiftpm/Native/QSVoice.cpp'
+      - 'DAWBREAKER.swiftpm/Native/QSAARead.h'
+      - 'DAWBREAKER.swiftpm/Native/QSAATable.h'
+      - 'tools/qs-alias/**'
+      - 'tools/qsvoices/**'
+      - 'tools/soundlock/reference/stock.txt'
+      - '.github/workflows/qs-aliasing-regression.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native-reader:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: CXX=clang++ sh tools/qs-alias/check.sh
+  sampler-host:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: sh tools/qsvoices/check.sh
+  sound-fingerprints:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: SL_PART=stock sh tools/soundlock/check.sh

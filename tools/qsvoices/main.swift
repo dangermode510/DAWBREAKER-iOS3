@@ -132,18 +132,19 @@ func render(_ c: Case, sizes: [Int], hash: Bool = true, timing: UnsafeMutablePoi
     return h
 }
 
-// Native voice signatures, per case: unchanged paths keep the original Linux libm hashes.
+// Native voice signatures, per case: seven pitched-up paths updated after the band-limited read
+// change (two identical independent hosted renders); unaffected slice/hot-cue paths remain identical.
 // Slice/Hot Cue intentionally use the new Arrangement render (verified separately by qsregionstretch).
 let recorded: [String: (uneven: UInt64, even: UInt64)] = [
-    "LP24 RESO DRIVE": (0x8bbf28cc28555d55, 0x8bbf28cc28555d55),
-    "PLAIN": (0xd485cacdefe1d904, 0xd485cacdefe1d904),
-    "LUSH XFADE PAN": (0x901af049b4d312a1, 0x901af049b4d312a1),
-    "HP24 REVERSE ALT": (0xc938e44e16364503, 0xe7e916e8945a7f2a),
-    "NOTCH STEAL": (0x169bd59718901c01, 0x39912aa5417f636a),   // steal fade ends silent mid-stretch
-    "BP12 ONE SHOT": (0xf93b6143431c1fb6, 0xf93b6143431c1fb6),
+    "LP24 RESO DRIVE": (0x986fa78b9ca9d8ba, 0x986fa78b9ca9d8ba),
+    "PLAIN": (0xf048722c3858cd9c, 0xf048722c3858cd9c),
+    "LUSH XFADE PAN": (0x86b171bb4cdbb3ac, 0x86b171bb4cdbb3ac),
+    "HP24 REVERSE ALT": (0x3b652e36f3314571, 0x8ce606415678bd92),
+    "NOTCH STEAL": (0xc9950bcdbcf1a6a0, 0xdce24597a0ec16bf),   // steal fade ends silent mid-stretch
+    "BP12 ONE SHOT": (0xe1e2438fe17231bf, 0xe1e2438fe17231bf),
     "SLICE HQ STRETCH": (0xc1fcf5c0476ce8a7, 0xc1fcf5c0476ce8a7),
     "HOT CUE PADS": (0x2adcf262f33f7334, 0x2adcf262f33f7334),
-    "FREEZE LP24": (0x30c5a350a251e9e2, 0x30c5a350a251e9e2),
+    "FREEZE LP24": (0xb1ffd345716c5550, 0xb1ffd345716c5550),
 ]
 let uneven = [256, 37, 128, 1, 511, 64, 3, 1024]
 var failures = 0

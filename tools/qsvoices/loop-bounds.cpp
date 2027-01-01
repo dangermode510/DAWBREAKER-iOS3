@@ -75,7 +75,9 @@ void checkLoop(double rate,double increment,long start,long end,bool forward,boo
         return p>=start && ((forward || end==128) ? p<end : p<=end);
     });
     req(bounded,"every next position stays inside loop");
-    req(std::all_of(reference.l.begin(),reference.l.end(),[](float x){return std::isfinite(x) && x>0;}),"no stolen/silent held samples");
+    // A band-limited periodic ramp can ring briefly below zero at a discontinuous seam.
+    // Require nonzero finite output and keep the held-state checks, not a polarity restriction.
+    req(std::all_of(reference.l.begin(),reference.l.end(),[](float x){return std::isfinite(x) && x!=0;}),"no stolen/silent held samples");
     req(std::equal(reference.l.begin(),reference.l.end(),reference.r.begin(),[](float l,float r){return l*-0.5f==r;}),"stereo relation preserved");
     if (forward && increment==std::floor(increment)) {
         // A separate integer modulo oracle proves source sample order even when pitch
@@ -83,10 +85,14 @@ void checkLoop(double rate,double increment,long start,long end,bool forward,boo
         const long len=end-start;
         long p=reverse?end-1:start;
         bool ordered=true;
-        for (float y:reference.l) {
-            if (y != float(p+1)/256.0f) ordered=false;
+        for (size_t i=0;i<reference.l.size();++i) {
+            // At unity, Hermite still returns the exact source value; faster rates
+            // deliberately filter before reading, so validate the independent source
+            // position oracle directly rather than require the old aliased sample.
+            if (increment<=1 && reference.l[i] != float(p+1)/256.0f) ordered=false;
             const long travel=(p-start)+(reverse?-1:1)*long(increment);
             p=start+((travel%len)+len)%len;
+            if (reference.positions[i]!=p) ordered=false;
         }
         req(ordered,"exact modular source sample order");
     }
@@ -94,8 +100,8 @@ void checkLoop(double rate,double increment,long start,long end,bool forward,boo
         // Independent iterative triangle oracle for interior integer ping-pong loops.
         long p=reverse?end-1:start, d=reverse?-1:1;
         bool ordered=true;
-        for (float y:reference.l) {
-            if (y!=float(p+1)/256.0f) ordered=false;
+        for (size_t i=0;i<reference.l.size();++i) {
+            if (increment<=1 && reference.l[i]!=float(p+1)/256.0f) ordered=false;
             p+=d*long(increment);
             while (p<start || p>end) {
                 if (p>end) {p=2*end-p;d=-1;}
@@ -105,6 +111,7 @@ void checkLoop(double rate,double increment,long start,long end,bool forward,boo
             // marker an outward direction would produce the same reflected position.
             if (p==end) d=-1;
             if (p==start) d=1;
+            if (reference.positions[i]!=p) ordered=false;
         }
         req(ordered,"exact reflected source sample order");
     }
