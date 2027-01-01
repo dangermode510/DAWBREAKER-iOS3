@@ -51,3 +51,46 @@ struct MIDIRecordOpen {
     let channel: UInt8
     let voice: UMPVoice?
 }
+
+/// A capture pass changes only at the audible cycle boundary. A write pass
+/// begins with the first completed note/control of the new lap, not merely a
+/// decreasing onset (chords can release in any order). This avoids empty
+/// trailing takes when a user stops right after crossing the cycle.
+struct MIDICycleRecordPass {
+    private(set) var captureLap: UInt32?
+    private var writeLap: UInt32?
+
+    mutating func observe(_ lap: UInt32) -> UInt32? {
+        let previous = captureLap
+        captureLap = lap
+        return previous == lap ? nil : previous
+    }
+
+    mutating func beginsWritePass(lap: UInt32?, start: Double, lastStart: Double, cycling: Bool) -> Bool {
+        guard cycling else { return false }
+        if let lap {
+            let previous = writeLap
+            writeLap = lap
+            return previous.map { $0 != lap } ?? false
+        }
+        return start < lastStart - 0.25
+    }
+}
+
+extension MIDIRecordOpen {
+    /// Preserve the recorded onset. Only an actually crossed audible cycle
+    /// clips the held chord to its old cycle end; don't subtract a wrapped
+    /// release beat. Quantization can move an onset but cannot grow it past
+    /// that pass's end.
+    func completedBounds(quantizedStart: Double, rawEnd: Double, cycleEnd: Double? = nil,
+                         forcedBoundary: Bool = false) -> (start: Double, end: Double) {
+        let minimum = MidiNote.minimumLengthBeats
+        // At a cycle edge preserve the actual attack even if only a short
+        // duration remains. If the chosen quantize grid rounds into the next
+        // pass, retain the captured in-pass attack instead of rushing it early.
+        let start = cycleEnd.map { quantizedStart < $0 ? quantizedStart : min(beat, $0.nextDown) } ?? quantizedStart
+        let unbounded = max(rawEnd + start - beat, start + minimum)
+        let end = cycleEnd.map { forcedBoundary ? $0 : min(unbounded, $0) } ?? unbounded
+        return (start, end)
+    }
+}
