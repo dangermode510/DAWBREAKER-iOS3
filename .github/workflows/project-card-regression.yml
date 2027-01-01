@@ -2,6 +2,16 @@ name: Projects card sizing regression
 on:
   push:
     branches: [fix-project-card-width]
+  pull_request:
+    branches: [main]
+    paths:
+      - 'DAWBREAKER.swiftpm/Model/ProjectsDeck.swift'
+      - 'DAWBREAKER.swiftpm/Model/ProjectArrangementPreview.swift'
+      - 'DAWBREAKER.swiftpm/UI/ProjectArrangementPreviewView.swift'
+      - 'DAWBREAKER.swiftpm/UI/ProjectsView.swift'
+      - 'DAWBREAKER.swiftpm/Tests/ProjectsDeckSelfTest.swift'
+      - 'tools/projectsflat/**'
+      - '.github/workflows/project-card-regression.yml'
   workflow_dispatch:
 permissions:
   contents: read
