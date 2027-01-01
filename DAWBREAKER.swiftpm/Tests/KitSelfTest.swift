@@ -775,8 +775,8 @@ enum KitSelfTest {
         let d = VocalFormantDSP()
         d.prepare(sampleRate: rate, maximumFrames: block)
         let lat = d.latencySamples
-        check(lat == VocalFormant.latency(sampleRate: rate) && lat == 1024 + PitchLineShifter.baseDelay(rate) - 1,
-              "R FORMANT: latency includes the window and pitch shifter (\(lat) samples at 48 kHz)")
+        check(lat == VocalFormant.latency(sampleRate: rate) && lat == 1024 + PitchLineShifter.baseDelay(rate) - 1 + Oversampler2x.latency,
+              "R FORMANT: latency includes window, pitch shifter and 2x drive (\(lat) samples at 48 kHz)")
         // A 200 Hz voice with formants at 800 Hz and 1.8 kHz.
         let source: (Int) -> (Float, Float) = { i in
             let phase = 2 * Double.pi * 200 * Double(i) / rate

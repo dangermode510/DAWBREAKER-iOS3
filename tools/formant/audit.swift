@@ -171,5 +171,31 @@ check((resetStart..<resetOut.count).allSatisfy { resetOut[$0] == resetSource.l[$
 let zeros = StereoSamples(l: [Float](repeating: 0, count: 8192), r: [Float](repeating: 0, count: 8192))
 let silent = render(zeros, at: rate, block: 511, parameters: ["formant.shift": 12, "formant.pitch": -24, "formant.tilt": 100])
 check(silent.l.allSatisfy { $0 == 0 } && silent.r.allSatisfy { $0 == 0 }, "silence remains silence")
+// 13/17 kHz can produce an out-of-band 47 kHz product (13 + 2×17),
+// which folds to 1 kHz at 48 kHz. The direct low-order baseband products
+// do not contain 1 kHz. This reproduces the measured saturation regression.
+let toneCount = Int(rate * 2)
+let shaped = (0..<toneCount).map { i -> Float in
+    let t = Double(i) / rate
+    return Float((sin(2 * .pi * 13_000 * t) + sin(2 * .pi * 17_000 * t)) * 0.251)
+}
+let tones = StereoSamples(l: shaped, r: shaped)
+func amplitudeAt(_ signal: ArraySlice<Float>, frequency: Double) -> Double {
+    let w = 2 * Double.pi * frequency / rate
+    var re = 0.0, im = 0.0
+    for (i, x) in signal.enumerated() {
+        re += Double(x) * cos(w * Double(i))
+        im -= Double(x) * sin(w * Double(i))
+    }
+    return 2 * hypot(re, im) / Double(signal.count)
+}
+for shift in [0.0, 2.0] {
+    let settings = ["formant.drive": 25.0, "formant.shift": shift]
+    let a = render(tones, at: rate, block: 64, parameters: settings)
+    let b = render(tones, at: rate, block: 1024, parameters: settings)
+    let fold = db(amplitudeAt(a.l[31_200..<79_200], frequency: 1_000), 1)
+    check(fold < -75, String(format: "DRIVE 25 SHIFT %+.0f: observed 1 kHz fold %.2f dBFS", shift, fold))
+    check(a.l == b.l && a.r == b.r, "DRIVE 25 is partition invariant")
+}
 print("FORMANT: \(passes) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

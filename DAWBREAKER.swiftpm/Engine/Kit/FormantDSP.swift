@@ -37,8 +37,9 @@ import Foundation
 //      −30 … +30 dB. A bounded stereo-energy match keeps the vowel from collapsing or surging
 //      just because the envelope moved; TILT deliberately retains its level change. The same
 //      gain goes on L and R, preserving the stereo image.
-// Then one inverse FFT and overlap-add. Latency = N + the pitch shifter's resting delay;
-// the dry input and pitched reference are delayed to match for MIX and stage crossfades.
+// Then one inverse FFT and overlap-add. The spectral latency is N + the pitch shifter's resting
+// delay; a fixed 23-sample 2x half-band drive stage follows it. Both the shifted voice and the
+// unshifted dry branch are aligned to that stage even when DRIVE is zero.
 //
 // With SHIFT and TILT at 0 and PITCH and ROBOT off (or LINK on) no FFT runs: the spectral stage is
 // the pitched input. With DRIVE also off the output is the input, delayed, bit for bit. Turning the
@@ -64,8 +65,11 @@ enum VocalFormant {
     static let mix = ix["formant.mix"], output = ix["formant.output"]
 
     static func fftSize(sampleRate: Double) -> Int { sampleRate <= 50_000 ? 1024 : sampleRate <= 100_000 ? 2048 : 4096 }
-    static func latency(sampleRate: Double) -> Int {
+    static func spectralLatency(sampleRate: Double) -> Int {
         fftSize(sampleRate: sampleRate) + PitchLineShifter.baseDelay(sampleRate) - 1
+    }
+    static func latency(sampleRate: Double) -> Int {
+        spectralLatency(sampleRate: sampleRate) + Oversampler2x.latency
     }
     static let overlap = 4
     /// The lifter: quefrencies kept for the envelope (seconds) without a pitch, and the most with one.
@@ -89,6 +93,57 @@ enum VocalFormant {
 
     enum Meter {
         static let inPeak = 0, outPeak = 1, shift = 2, tilt = 3, active = 4
+    }
+}
+
+/// Half-band oversampling only for the nonlinear DRIVE stage; no FFT or pitch tracking work
+/// is added. At zero DRIVE the oversamplers sleep and the aligned processed voice is exact.
+/// A constant host latency also keeps automation from changing compensation or dropping a voice.
+final class FormantDriveAA {
+    private let osL = Oversampler2x(), osR = Oversampler2x()
+    // Fixed integer-delay ring for the undriven shifted voice. The parent already holds
+    // the unshifted original in its latency ring; no duplicate per-sample dry delay.
+    private let wetDelayL = UnsafeMutablePointer<Float>.allocate(capacity: Oversampler2x.latency)
+    private let wetDelayR = UnsafeMutablePointer<Float>.allocate(capacity: Oversampler2x.latency)
+    private var delayAt = 0
+    private var lastDrive: Float = -1, gain: Float = 1, bias: Float = 0, norm: Float = 1, amount: Float = 0
+    private var wasActive = false
+
+    init() {
+        wetDelayL.initialize(repeating: 0, count: Oversampler2x.latency)
+        wetDelayR.initialize(repeating: 0, count: Oversampler2x.latency)
+    }
+    deinit { wetDelayL.deallocate(); wetDelayR.deallocate() }
+    func reset() {
+        osL.reset(); osR.reset(); delayAt = 0
+        wetDelayL.update(repeating: 0, count: Oversampler2x.latency)
+        wetDelayR.update(repeating: 0, count: Oversampler2x.latency)
+        lastDrive = -1; wasActive = false
+    }
+    @inline(__always) func process(_ l: Float, _ r: Float, drive: Float) -> (Float, Float) {
+        let wl = wetDelayL[delayAt], wr = wetDelayR[delayAt]
+        wetDelayL[delayAt] = l; wetDelayR[delayAt] = r
+        delayAt += 1
+        if delayAt == Oversampler2x.latency { delayAt = 0 }
+        if drive <= 0 {
+            if wasActive { osL.reset(); osR.reset(); wasActive = false }
+            return (wl, wr)
+        }
+        // The control glides already happen at sample rate; avoid recomputing their transcendental
+        // and level reference when the knob is held. The exact original tube curve is retained.
+        if drive != lastDrive {
+            lastDrive = drive
+            gain = powf(10, drive * VocalFormant.driveMaxDB / 20); bias = 0.12 * drive
+            let ref = VocalFormant.driveReference
+            norm = ref / max(Shaper.tube(gain * ref, bias: bias), 1e-6)
+            amount = min(drive * 10, 1)
+        }
+        wasActive = true
+        let (l0, l1) = osL.upsample(l), (r0, r1) = osR.upsample(r)
+        let bl = Shaper.tanhFast(bias)
+        @inline(__always) func tube(_ x: Float) -> Float { (Shaper.tanhFast(gain * x + bias) - bl) * norm }
+        let yl = osL.downsample(tube(l0), tube(l1)), yr = osR.downsample(tube(r0), tube(r1))
+        return (wl + (yl - wl) * amount, wr + (yr - wr) * amount)
     }
 }
 
@@ -154,6 +209,8 @@ final class VocalFormantDSP: KitEffectDSP {
     private var peakIn: Float = 0, peakOut: Float = 0
     /// The first block after a reset starts at the settings (no glide from the defaults).
     private var fresh = true
+    private let driveAA = FormantDriveAA()
+    // The dry ring spans total latency; shorter pitch-analysis reads still use their original offsets.
 
     var latencySamples: Int { VocalFormant.latency(sampleRate: sampleRate) }
 
@@ -210,6 +267,7 @@ final class VocalFormantDSP: KitEffectDSP {
         guard prepared else { return }
         for p in [frameL, frameR, frameDryL, frameDryR, accL, accR, pitchedL, pitchedR] { p!.update(repeating: 0, count: n) }
         dryL.update(repeating: 0, count: latencySamples); dryR.update(repeating: 0, count: latencySamples)
+        driveAA.reset()
         for p in [inL, inR, inDryL, inDryR, outL, outR] { p!.update(repeating: 0, count: hop) }
         dryAt = 0; pitchedAt = 0; fill = 0
         tracker.reset(); shifter.reset(); voiceInput.reset(); tracking = false; pitchRatio = 1; pitchPath = 0
@@ -269,6 +327,7 @@ final class VocalFormantDSP: KitEffectDSP {
         var i = 0
         let frames = block.frames
         let refDelay = shifter.baseDelay - 1
+        let dryFrames = latencySamples
         while i < frames {
             let m = min(hop - fill, frames - i)
             for k in 0..<m {
@@ -298,7 +357,7 @@ final class VocalFormantDSP: KitEffectDSP {
                 let (sx, sy) = shifter.process(x, y, period: period)
                 // Align the unpitched analysis frame to the shifter's resting delay (not
                 // its moving read head, which would transpose the analysis spectrum itself).
-                let refAt = dryAt >= refDelay ? dryAt - refDelay : dryAt + latencySamples - refDelay
+                let refAt = dryAt >= refDelay ? dryAt - refDelay : dryAt + dryFrames - refDelay
                 let rx = refDelay > 0 ? dryL[refAt] : x, ry = refDelay > 0 ? dryR[refAt] : y
                 inDryL[fill + k] = rx; inDryR[fill + k] = ry
                 // When PITCH/ROBOT returns to neutral, a drifting head otherwise rests at an
@@ -313,7 +372,7 @@ final class VocalFormantDSP: KitEffectDSP {
                 // Dry stays at the original pitch; both paths report the same total latency.
                 let dl = dryL[dryAt], dr = dryR[dryAt]
                 dryL[dryAt] = x; dryR[dryAt] = y
-                dryAt = dryAt + 1 == latencySamples ? 0 : dryAt + 1
+                dryAt = dryAt + 1 == dryFrames ? 0 : dryAt + 1
                 let pl = pitchedL[pitchedAt], pr = pitchedR[pitchedAt]
                 pitchedL[pitchedAt] = px; pitchedR[pitchedAt] = py
                 pitchedAt = pitchedAt + 1 == n ? 0 : pitchedAt + 1
@@ -327,9 +386,11 @@ final class VocalFormantDSP: KitEffectDSP {
                 if abs(targetGain - gain) < 1e-7 { gain = targetGain }
                 var sl = pl, sr = pr
                 if stage > 0 { sl += (outL[fill + k] - pl) * stage; sr += (outR[fill + k] - pr) * stage }
-                if drive > 0 { (sl, sr) = saturate(sl, sr) }
+                (sl, sr) = driveAA.process(sl, sr, drive: drive)
                 var yl = dl, yr = dr
-                if wet != 0 { yl += (sl - dl) * wet; yr += (sr - dr) * wet }
+                // Full wet must be the processed voice only; no unshifted voice is added.
+                if wet == 1 { yl = sl; yr = sr }
+                else if wet != 0 { yl += (sl - yl) * wet; yr += (sr - yr) * wet }
                 if gain != 1 { yl *= gain; yr *= gain }
                 yl = yl.isFinite ? yl : 0; yr = yr.isFinite ? yr : 0
                 block.left[i + k] = yl; block.right[i + k] = yr
@@ -348,18 +409,6 @@ final class VocalFormantDSP: KitEffectDSP {
             }
         }
         peakIn = inPeak; peakOut = outPeak
-    }
-
-    /// DRIVE: a tanh curve with a little lean (second harmonic), level-matched at −10 dBFS.
-    @inline(__always) private func saturate(_ l: Float, _ r: Float) -> (Float, Float) {
-        let g = powf(10, drive * VocalFormant.driveMaxDB / 20)
-        let bias = 0.12 * drive
-        let ref = VocalFormant.driveReference
-        let norm = ref / max(Shaper.tube(g * ref, bias: bias), 1e-6)
-        let wl = Shaper.tube(g * l, bias: bias) * norm, wr = Shaper.tube(g * r, bias: bias) * norm
-        // Fade the curve in from DRIVE 0, so the first percent is not a jump.
-        let a = min(drive * 10, 1)
-        return (l + (wl - l) * a, r + (wr - r) * a)
     }
 
     // MARK: Hop
