@@ -177,6 +177,22 @@ extension SelfTest {
         check(i == 0 && model.patch.bands[0].shape == .lowCut, "R PRISM EQ: a band added at the bottom must start as a low cut")
         model.addBand(frequency: 1000, gain: 4)
         check(model.patch.bands[1].shape == .bell && abs(model.patch.bands[1].gain - 4) < 1e-9, "R PRISM EQ: a band added in the middle must be a bell at the tapped gain")
+        check(model.patch.bands[0].q == 0.75 && model.patch.bands[1].q == 0.75, "R PRISM EQ: every new band uses Q 0.75")
+        model.setBand(0, "Q") { $0.q = 2.5 }
+        let original = model.patch.bands[0]
+        let edgeBands: [(Double, PrismShape)] = [(60, .lowShelf), (12_000, .highShelf), (18_000, .highCut)]
+        for (frequency, shape) in edgeBands {
+            if let slot = model.addBand(frequency: frequency, gain: 4) {
+                check(model.patch.bands[slot].shape == shape && model.patch.bands[slot].q == 0.75,
+                      "R PRISM EQ: new shelf and cut bands also use Q 0.75")
+            } else { check(false, "R PRISM EQ: must add in a free slot") }
+        }
+        check(model.patch.bands[0] == original, "R PRISM EQ: adding a band must preserve an existing custom Q")
+        if let patch = try? JSONDecoder().decode(PrismPatch.self, from: JSONEncoder().encode(model.patch)) {
+            check(patch == model.patch, "R PRISM EQ: new and custom Q values survive recall")
+        } else { check(false, "R PRISM EQ: cannot save and reopen the patch") }
+        let legacy = try? JSONDecoder().decode(PrismBand.self, from: Data("{\"used\":true}".utf8))
+        check(legacy?.q == 0.707, "R PRISM EQ: legacy bands without recorded Q retain their original default")
     }
 
     /// PRISM EQ in a real Session: face edits land in the project, undo / redo bring them
@@ -197,7 +213,7 @@ extension SelfTest {
         func saved() -> PrismPatch { PrismEQStock.patch(from: s.project.track(t.id)?.rack.slot(withInstance: slot.instanceID)?.slot.auState) }
 
         eq.model.addBand(frequency: 1000, gain: 3)
-        check(saved().bands[0].used && saved().bands[0].gain == 3, "R PRISM EQ UNDO: a face edit must land in the project")
+        check(saved().bands[0].used && saved().bands[0].gain == 3 && saved().bands[0].q == 0.75, "R PRISM EQ UNDO: a face edit and default Q must land in the project")
         check(s.history.undoLabel == "Add EQ band", "R PRISM EQ UNDO: adding a band must be one undo step (got \(s.history.undoLabel))")
 
         // A drag: many moves, one step.
@@ -212,7 +228,7 @@ extension SelfTest {
         s.undo(); s.undo()
         check(!eq.model.patch.bands[0].used, "R PRISM EQ UNDO: undoing the first edit must leave a flat EQ")
         s.redo()
-        check(eq.model.patch.bands[0].used, "R PRISM EQ UNDO: redo must bring the band back")
+        check(eq.model.patch.bands[0].used && eq.model.patch.bands[0].q == 0.75, "R PRISM EQ UNDO: redo must bring the band and its Q back")
 
         // Automation lanes list the band; latch writes it while playing.
         let gainID = PrismParam.id(band: 0, .gain)
