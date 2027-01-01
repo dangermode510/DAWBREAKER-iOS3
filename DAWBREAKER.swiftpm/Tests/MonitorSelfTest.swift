@@ -79,23 +79,32 @@ enum MonitorSelfTest {
         for _ in 0..<2000 where d.feed(peak: 0.7, frames: block, sampleRate: rate) { quietTrip = true }
         check(!quietTrip, "R MONITOR: a steady signal below -1 dBFS must never trip the detector")
 
-        // Low Latency Mode.
-        check(LowLatency.bufferFrames(preferred: 256, monitoring: true, lowLatencyMode: true) == 64,
-              "R MONITOR: Low Latency Mode must drop the buffer to 64 samples while monitoring")
-        check(LowLatency.bufferFrames(preferred: 256, monitoring: false, lowLatencyMode: true) == 256
-              && LowLatency.bufferFrames(preferred: 256, monitoring: true, lowLatencyMode: false) == 256,
-              "R MONITOR: the user's buffer must stay when nothing monitors or Low Latency Mode is off")
-        check(LowLatency.bufferFrames(preferred: 64, monitoring: true, lowLatencyMode: true) == 64,
-              "R MONITOR: Low Latency Mode must never make the buffer larger")
-        let midiPath = LowLatency.livePaths(audioMonitoring: false, liveMIDI: true, lowLatencyMode: false)
-        let audioPath = LowLatency.livePaths(audioMonitoring: true, liveMIDI: false, lowLatencyMode: false)
-        let midiFast = LowLatency.livePaths(audioMonitoring: false, liveMIDI: true, lowLatencyMode: true)
-        check(!midiPath.midi && !midiPath.audio && !audioPath.audio && midiFast.midi && !midiFast.audio
-              && LowLatency.liveBufferFrames(preferred: 256, audioMonitoring: false, liveMIDI: true, lowLatencyMode: false) == 256
-              && LowLatency.liveBufferFrames(preferred: 256, audioMonitoring: false, liveMIDI: true, lowLatencyMode: true) == 64
-              && LowLatency.liveBufferFrames(preferred: 256, audioMonitoring: true, liveMIDI: false, lowLatencyMode: false) == 256
-              && LowLatency.liveBufferFrames(preferred: 128, audioMonitoring: false, liveMIDI: false, lowLatencyMode: true) == 128,
-              "R MIDI LATENCY: with Low Latency Mode off a live keyboard plays at the user's buffer; only the mode takes the live path and the 64-sample buffer")
+        // Device preference and low-latency routing are independent. In every route/arm/
+        // selection state retain the explicit size (even 32 or 1024), and still use the
+        // appropriate live audio/MIDI path when enabled.
+        for frames in [32, 64, 128, 256, 512, 1024] {
+            for rate in [44_100.0, 48_000, 96_000, 192_000] {
+                for route in [MonitorRoute.speaker, .headphones, .bluetooth, .airPlay, .external, .none] {
+                    for armed in [false, true] {
+                        for selectedMIDI in [false, true] {
+                            for low in [false, true] {
+                                let held = MonitorHold.current(route: route, throughSpeaker: false, feedbackMuted: false) != nil
+                                let heard = InputMonitoring.wantsInput(isAudio: true, mode: .auto, armed: armed, frozen: false, softwareMonitoring: true) && !held
+                                let paths = LowLatency.livePaths(audioMonitoring: heard, liveMIDI: selectedMIDI, lowLatencyMode: low)
+                                let preferred = IOBufferPreference.frames(saved: frames)
+                                let requestedDuration = IOBufferPreference.duration(frames: preferred, hardwareRate: rate)
+                                check(preferred == frames && abs(requestedDuration * rate - Double(frames)) < 1e-9
+                                      && paths.audio == (heard && low) && paths.midi == (selectedMIDI && low),
+                                      "R MONITOR: explicit I/O buffer does not follow route, arm, selected instrument or low-latency routing")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        check(IOBufferPreference.frames(saved: 0) == 128 && IOBufferPreference.frames(saved: 1028) == 128
+              && IOBufferPreference.duration(frames: 1024, hardwareRate: 0) == 1024.0 / 48_000,
+              "R MONITOR: existing default and missing hardware-rate fallback are preserved")
         let liveIDs = [UUID(), UUID(), UUID()]
         check(LowLatency.liveMIDIIndices(target: liveIDs[1], ids: liveIDs, isMIDI: [true, true, false], roots: [0, 0, 2]) == [0, 1],
               "R MONITOR: an unarmed selected MIDI receiver and its Internal MIDI root must both stay live")
