@@ -492,51 +492,57 @@ struct ProjectsView: View {
     private func altDeckPanel(compact: Bool) -> some View {
         let inset: CGFloat = compact ? 12 : 22
         return VStack(alignment: .leading, spacing: 0) {
-            ScrollView(.vertical) {
-                VStack(alignment: .leading, spacing: compact ? 12 : 20) {
-                    if let deckSong = deck.song {
-                        HStack(alignment: .top, spacing: compact ? 10 : 18) {
-                            AltReelGlyph(color: DeckLook.accent)
-                                .frame(width: compact ? 34 : 52, height: compact ? 34 : 52)
-                                .frame(width: compact ? 44 : 68, height: compact ? 44 : 68)
-                                .background(RoundedRectangle(cornerRadius: 12).fill(DeckLook.raised))
-                                .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(DeckLook.divider, lineWidth: 1))
-                            VStack(alignment: .leading, spacing: 5) {
-                                Text(deckSong.name)
-                                    .font(.system(size: compact ? 22 : 30, weight: .semibold))
-                                    .foregroundStyle(DeckLook.text)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                    .accessibilityAddTraits(.isHeader)
-                                Text("\(Int(deckSong.tempo.rounded())) BPM  ·  \(deckSong.timeSignature.beatsPerBar)/\(deckSong.timeSignature.beatUnit)  ·  \(AltShell.keyName(deckSong.key))")
-                                    .font(.system(size: compact ? 13 : 15, weight: .medium))
-                                    .foregroundStyle(DeckLook.textDim)
-                                    .fixedSize(horizontal: false, vertical: true)
+            GeometryReader { viewport in
+                ScrollView(.vertical) {
+                    VStack(alignment: .leading, spacing: compact ? 12 : 20) {
+                        if let deckSong = deck.song {
+                            HStack(alignment: .top, spacing: compact ? 10 : 18) {
+                                AltReelGlyph(color: DeckLook.accent)
+                                    .frame(width: compact ? 34 : 52, height: compact ? 34 : 52)
+                                    .frame(width: compact ? 44 : 68, height: compact ? 44 : 68)
+                                    .background(RoundedRectangle(cornerRadius: 12).fill(DeckLook.raised))
+                                    .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(DeckLook.divider, lineWidth: 1))
+                                VStack(alignment: .leading, spacing: 5) {
+                                    Text(deckSong.name)
+                                        .font(.system(size: compact ? 22 : 30, weight: .semibold))
+                                        .foregroundStyle(DeckLook.text)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                        .accessibilityAddTraits(.isHeader)
+                                    Text("\(Int(deckSong.tempo.rounded())) BPM  ·  \(deckSong.timeSignature.beatsPerBar)/\(deckSong.timeSignature.beatUnit)  ·  \(AltShell.keyName(deckSong.key))")
+                                        .font(.system(size: compact ? 13 : 15, weight: .medium))
+                                        .foregroundStyle(DeckLook.textDim)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                                Spacer(minLength: 0)
                             }
-                            Spacer(minLength: 0)
+                            projectFacts(deckSong, compact: compact)
+                            if let preview = deck.arrangementPreview, preview.projectID == deckSong.id {
+                                ProjectArrangementPreviewView(preview: preview)
+                                    .frame(height: ProjectArrangementPreviewLayout.height(in: viewport.size.height, compact: compact))
+                            }
+                        } else {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("No tape selected").font(.system(size: compact ? 20 : 28, weight: .semibold))
+                                    .foregroundStyle(DeckLook.text)
+                                Text("Select a saved tape or create a new project.")
+                                    .font(.system(size: 14)).foregroundStyle(DeckLook.textDim)
+                            }.frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        projectFacts(deckSong, compact: compact)
-                    } else {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("No tape selected").font(.system(size: compact ? 20 : 28, weight: .semibold))
-                                .foregroundStyle(DeckLook.text)
-                            Text("Select a saved tape or create a new project.")
-                                .font(.system(size: 14)).foregroundStyle(DeckLook.textDim)
-                        }.frame(maxWidth: .infinity, alignment: .leading)
+                        if !session.studioIsParked && !deck.dubbing, let failure = session.lastSaveError {
+                            Text("Your unsaved project is still in memory. Resume it to save your work. \(failure)")
+                                .font(.system(size: 13)).foregroundStyle(DeckLook.textDim)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        if !statusLine.isEmpty {
+                            Text(statusLine).font(.system(size: 13, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(DeckLook.textDim)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityLabel(statusLine)
+                        }
                     }
-                    if !session.studioIsParked && !deck.dubbing, let failure = session.lastSaveError {
-                        Text("Your unsaved project is still in memory. Resume it to save your work. \(failure)")
-                            .font(.system(size: 13)).foregroundStyle(DeckLook.textDim)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    if !statusLine.isEmpty {
-                        Text(statusLine).font(.system(size: 13, weight: .semibold, design: .monospaced))
-                            .foregroundStyle(DeckLook.textDim)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityLabel(statusLine)
-                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(inset)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(inset)
             }
             // The primary action is reachable even with a long title or a short
             // window. The facts above scroll rather than forcing a fixed height.

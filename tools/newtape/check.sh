@@ -37,7 +37,8 @@ SWIFT
 rule() { if ! grep -qF -- "$2" "$app/$1"; then echo "  FAIL $3"; fail=1; fi; }
 rule UI/ProjectsView.swift 'NewTapeWindow(isPresented: $newTapeOpen)' "NEW TAPE must open the pop-up"
 rule UI/ProjectsView.swift 'session.createProject(plan)' "the pop-up must make the project through Session.createProject"
-rule UI/ProjectsView.swift 'deck.whenIdle(note: "CREATING AFTER THE DUB") {' "NEW TAPE must wait for a dub still rendering before replacing the song"
+rule UI/ProjectsView.swift 'guard !deck.dubbing, !deck.packing else { return "Wait for the export to finish." }' "NEW TAPE must not replace a song while the deck exports"
+rule Model/Session+Templates.swift 'if waitsForExport("CREATING A SONG") { return "Wait for the export to finish." }' "Session must refuse creation while exporting"
 rule UI/ProjectsView.swift 'isPresented = false' "CREATE PROJECT must enter the newly created arrangement after saving"
 rule UI/ProjectsView.swift 'newTapeOpen = false' "the New Tape dialog must close after creation"
 rule UI/NewTapeWindow.swift '.focused($focus, equals: .name)' "the name field must take the typing"
@@ -49,6 +50,17 @@ rule UI/NewTapeWindow.swift 'Text("Add Audio Track")' "the pop-up must add audio
 rule UI/NewTapeWindow.swift 'Text("Add MIDI Track")' "the pop-up must add MIDI tracks"
 rule UI/NewTapeWindow.swift 'instrumentMenu(for: t.id)' "a MIDI track must pick its instrument"
 rule UI/NewTapeWindow.swift 'Text("CREATE PROJECT")' "the pop-up must end with CREATE PROJECT"
-rule Model/Session+Templates.swift 'history.clear()                      // a new song: nothing to undo yet' "a new project starts with nothing to undo"
+# Creation now saves transactionally then delegates to the common startSong path.
+# Test the actual path and ordering instead of the deleted inline clear/comment.
+python3 - "$app" <<'PY'
+from pathlib import Path
+import sys
+app = Path(sys.argv[1])
+create = (app / "Model/Session+Templates.swift").read_text().split("func createProject(_ plan: NewProjectPlan)", 1)[1].split("/// Save As", 1)[0]
+start = (app / "Model/Session+Files.swift").read_text().split("func startSong(_ p: Project)", 1)[1].split("// MARK:", 1)[0]
+assert create.index('try store.save(song)') < create.index('startSong(song)')
+assert start.index('history.clear()') < start.index('commit(p)')
+print("new tape transactional save and common undo reset checks passed")
+PY
 if [ $fail -ne 0 ]; then exit 1; fi
 echo "new tape checks: OK"

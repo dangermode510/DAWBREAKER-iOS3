@@ -13,7 +13,21 @@ ui = pathlib.Path(sys.argv[1]) / "UI"
 view = (ui / "ProjectsView.swift").read_text()
 look = (ui / "ProjectsLook.swift").read_text()
 tape = (ui / "NewTapeWindow.swift").read_text()
+preview = (ui / "ProjectArrangementPreviewView.swift").read_text()
+preview_model = (ui.parent / "Model" / "ProjectArrangementPreview.swift").read_text()
+deck = (ui.parent / "Model" / "ProjectsDeck.swift").read_text()
+pick = deck.split("func select(_ url: URL)", 1)[1].split("func openSong", 1)[0]
+clear = deck.split("func clearSelection()", 1)[1].split("func whenIdle", 1)[0]
+panel = view.split("private func altDeckPanel", 1)[1].split("private func projectFacts", 1)[0]
 checks = {
+    "picked disk tape owns preview, not studio": "ProjectArrangementPreview(preview.project)" in pick and "load(projectAt:" not in pick,
+    "reselect refreshes the saved snapshot": "deck.select(url)" in view and "arrangementPreview = ProjectArrangementPreview(preview.project)" in pick and ".onAppear" in view,
+    "selection and deletion clear preview": "arrangementPreview = nil" in clear and "clearSelection()" in deck.split("func forget(projectAt url:", 1)[1].split("// MARK:", 1)[0],
+    "preview between facts and anchored actions": panel.index("projectFacts(deckSong, compact: compact)") < panel.index("ProjectArrangementPreviewView(preview: preview)") < panel.index("altDeckActions(compact: compact)") and "preview.projectID == deckSong.id" in panel,
+    "static bounded draw only": "Canvas {" in preview and not any(t in preview + preview_model for t in ("TimelineView", "AVAudio", "ImageRenderer", "session.", "TrackHeader", "TracksAreaView")),
+    "no track names": "track.name" not in preview + preview_model and "row.name" not in preview and "region.name" not in preview + preview_model,
+    "clip geometry and true colors": "region.startBeats" in preview_model and "region.endBeats" in preview_model and "region.color ?? track.color" in preview_model and "x(clip.start)" in preview and "x(clip.end)" in preview,
+    "actual meter and compact layout": "project.timeSignature.beatsPerBar" in preview_model and "ProjectArrangementPreviewLayout.height(in: viewport.size.height" in panel,
     "same app backdrop": "ShellBackdrop().ignoresSafeArea()" in view,
     "same app palette": "ColorPalette.current" in look and "p.accent" in look,
     "accessible solid-glass override": "p.spatial && !p.solidGlass" in look,
@@ -48,9 +62,10 @@ if ! command -v "$swiftc" >/dev/null; then
     echo "Swift unavailable; Swift parse and executable geometry checks not run."
     exit 0
 fi
-for f in ProjectsView ProjectsLook NewTapeWindow; do
+for f in ProjectsView ProjectsLook NewTapeWindow ProjectArrangementPreviewView; do
     "$swiftc" -parse "$app/UI/$f.swift"
 done
+"$swiftc" -parse "$app/Model/ProjectArrangementPreview.swift" "$app/Model/ProjectsDeck.swift" "$app/Tests/ProjectsDeckSelfTest.swift"
 {
     echo 'import Foundation'
     awk '/^struct ProjectDeckLayout \{/,/^}/' "$app/UI/ProjectsView.swift"
@@ -97,3 +112,110 @@ print("flat Projects geometry: \(cases) proposed window and project row cases pa
 SWIFT
 "$swiftc" "$work/layout.swift" "$work/main.swift" -o "$work/check"
 "$work/check"
+
+# Compile and execute the actual preview model and layout. Stand in only for the
+# large unrelated Project/Track/Region storage types; TrackColor and RegionKind
+# are the real persisted enums, timing values mirror the app's limits.
+{
+    echo 'import Foundation'
+    awk '/^enum TrackColor: Hashable/,/^}/' "$app/Model/Project.swift"
+    awk '/^enum RegionKind: String/' "$app/Model/Regions.swift"
+    awk '/^struct TimeSignature: Codable/,/^}/' "$app/Model/Project.swift"
+    cat <<'SWIFT'
+struct Project {
+    var id = UUID()
+    var tracks: [Track] = []
+    var timeSignature = TimeSignature()
+}
+struct Track {
+    var color: TrackColor = .amber
+    var mute = false
+    var regions: [Region] = []
+}
+struct Region {
+    var kind: RegionKind
+    var startBeats: Double
+    var lengthBeats: Double
+    var color: TrackColor? = nil
+    var muted = false
+    var endBeats: Double { startBeats + lengthBeats }
+}
+enum ProjectIntegrity { static let sourceLimit = Double(9999 * 16 * 16) }
+SWIFT
+} > "$work/previewFixture.swift"
+cat > "$work/main.swift" <<'SWIFT'
+import Foundation
+func require(_ condition: @autoclosure () -> Bool) { precondition(condition()) }
+let blank = ProjectArrangementPreview(Project())
+require(blank.rows.isEmpty && blank.regionCount == 0 && blank.bars == 4 && !blank.isLimited)
+var project = Project()
+let r1 = Region(kind: .midi, startBeats: 3, lengthBeats: 2)
+let r2 = Region(kind: .audio, startBeats: 9, lengthBeats: 6, color: .orange, muted: true)
+project.tracks = [Track(color: .green, regions: [r1]), Track(color: .blue, regions: [r2])]
+project.timeSignature.beatsPerBar = 3
+let saved = ProjectArrangementPreview(project)
+require(saved.projectID == project.id && saved.rows.map(\.color) == [.green, .blue])
+require(saved.rows[0].clips.first == .init(start: 3, end: 5, kind: .midi, color: .green, muted: false))
+require(saved.rows[1].clips.first == .init(start: 9, end: 15, kind: .audio, color: .orange, muted: true))
+require(saved.bars == 5 && saved.endBeats == 15 && saved.regionCount == 2 && saved.shownRegionCount == 2)
+require(abs(saved.fraction(at: 3) - 0.2) < 1e-9 && abs(saved.fraction(at: 9) - 0.6) < 1e-9)
+require(saved.fraction(at: -8) == 0 && saved.fraction(at: 99) == 1 && saved.fraction(at: .nan) == 0)
+project.tracks[1].regions[0].startBeats = 18
+require(saved.rows[1].clips.first?.start == 9)
+let refreshed = ProjectArrangementPreview(project)
+require(refreshed.rows[1].clips.first?.start == 18 && refreshed.bars == 8)
+project.tracks[0].regions += [
+    Region(kind: .audio, startBeats: -1, lengthBeats: 4),
+    Region(kind: .midi, startBeats: .nan, lengthBeats: 4),
+    Region(kind: .audio, startBeats: 1, lengthBeats: .infinity),
+    Region(kind: .midi, startBeats: 1, lengthBeats: 0)
+]
+let finite = ProjectArrangementPreview(project)
+require(finite.regionCount == 3 && finite.rows[0].clips[1].start == 0 && finite.rows[0].clips[1].end == 3)
+var cases = 0
+for meter in 1...16 {
+    for length in [1.0, 15, 128, 300, 9999, 159984, 2559744] {
+        var p = Project()
+        p.timeSignature.beatsPerBar = meter
+        p.tracks = [Track(color: .violet, regions: [Region(kind: .midi, startBeats: 0, lengthBeats: length)])]
+        let preview = ProjectArrangementPreview(p)
+        require(preview.endBeats >= length && preview.fraction(at: length) <= 1)
+        for limit in [0, 1, 2, 7, 16, 32, 64] {
+            let grid = preview.gridBars(maximum: limit)
+            require(grid.first == 0 && grid.count <= max(1, min(32, limit)))
+            require(grid.allSatisfy { $0 >= 0 && $0 < preview.bars })
+            require(zip(grid, grid.dropFirst()).allSatisfy { $0.0 < $0.1 })
+            cases += 1
+        }
+    }
+}
+let many = Track(color: .spectrum(35), regions: Array(repeating: r1, count: 600))
+project.tracks = Array(repeating: many, count: 160)
+project.tracks[159].regions = [Region(kind: .midi, startBeats: 5000, lengthBeats: 2)]
+let capped = ProjectArrangementPreview(project)
+require(capped.rows.count == ProjectArrangementPreview.maximumRows && capped.trackCount == 160)
+require(capped.shownRegionCount == ProjectArrangementPreview.maximumClips && capped.isLimited)
+require(capped.rows.allSatisfy { $0.clips.count <= ProjectArrangementPreview.maximumClipsPerRow })
+require(capped.regionCount == 159 * 600 + 1 && capped.endBeats >= 5002)
+let viewports: [CGFloat] = [43, 80, 160, 260, 375, 550, 680, 950, 1200]
+let previewWidths: [CGFloat] = [100, 150, 267, 375, 480, 680, 950, 1366]
+for viewport in viewports {
+    for compact in [true, false] {
+        let height = ProjectArrangementPreviewLayout.height(in: viewport, compact: compact)
+        require(height >= 160)
+        if viewport >= 420 { require(height < viewport) }
+        for width in previewWidths {
+            let header = ProjectArrangementPreviewLayout.headerWidth(for: width)
+            require(header >= 12 && header <= 24 && header < width)
+            for rows in [0, 1, 17, 128] {
+                let h = ProjectArrangementPreviewLayout.rowHeight(bodyHeight: height - 21, rows: rows)
+                require(h > 0 && h <= 38 && h * CGFloat(rows) <= height - 21 + 0.001)
+                cases += 1
+            }
+        }
+    }
+}
+print("Project arrangement preview: persisted geometry, clip types/colours, invalid values, bounded model and \(cases) grid/layout cases passed")
+SWIFT
+"$swiftc" "$app/Model/ProjectArrangementPreview.swift" "$work/previewFixture.swift" "$work/main.swift" -o "$work/preview"
+"$work/preview"
