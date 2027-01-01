@@ -539,7 +539,7 @@ final class Session: ObservableObject {
     /// (cards redraw often; walking a big tree each time would not be cheap).
     /// Stock plug-ins' controls by the state they were read from (Model/Session+PluginControls.swift).
     var stockControlCache: [UUID: (state: Data?, specs: [ParameterSpec])] = [:]
-    var auv3ControlCache: [UUID: (unit: ObjectIdentifier, params: [AUv3Parameter], specs: [ParameterSpec], overview: [ParameterID])] = [:]
+    var auv3ControlCache: [UUID: (unit: ObjectIdentifier, revision: UInt64, params: [AUv3Parameter], specs: [ParameterSpec], overview: [ParameterID])] = [:]
     /// Only the note grid that began this undo transaction may cancel it on a late gesture.
     var rollEditOwner: UUID?
     var gestureBefore: Project?
@@ -630,6 +630,11 @@ final class Session: ObservableObject {
         }
         engine.pluginControlReported = { [weak self] instance, address, report in
             self?.auv3ControlReported(instance, address: address, report)
+        }
+        engine.pluginParameterTreeChanged = { [weak self] instance in
+            guard let self else { return }
+            self.auv3ControlCache[instance] = nil
+            self.structureVersion += 1
         }
         engine.pluginParametersMoved = { [weak self] instance, addresses in
             self?.refreshControlLives(instance, only: addresses.map { Set($0.map(AUv3Parameter.id)) })
