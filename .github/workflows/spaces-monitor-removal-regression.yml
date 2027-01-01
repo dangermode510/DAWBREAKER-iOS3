@@ -1,0 +1,28 @@
+name: SPACES control-room retirement regression
+on:
+  pull_request:
+    paths:
+      - 'DAWBREAKER.swiftpm/Model/Spaces*.swift'
+      - 'DAWBREAKER.swiftpm/Model/Settings.swift'
+      - 'DAWBREAKER.swiftpm/Model/Session+Settings.swift'
+      - 'DAWBREAKER.swiftpm/UI/AltMixer.swift'
+      - 'DAWBREAKER.swiftpm/UI/SettingsAppPanes.swift'
+      - 'DAWBREAKER.swiftpm/UI/SpacesPanel.swift'
+      - 'DAWBREAKER.swiftpm/Stock/Kit/SpacesStock.swift'
+      - 'DAWBREAKER.swiftpm/Stock/Kit/KitEffects.swift'
+      - 'DAWBREAKER.swiftpm/Tests/SpacesSelfTest.swift'
+      - 'tools/spaces/monitor*'
+      - '.github/workflows/spaces-monitor-removal-regression.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  spaces:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: swift --version
+      - run: sh tools/spaces/monitor-removal-check.sh

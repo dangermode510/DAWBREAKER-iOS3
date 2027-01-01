@@ -1,7 +1,7 @@
 name: Clip trim grabber regression
 on:
   push:
-    branches: [clip-trim-cycle-grips]
+    branches: [clip-trim-cycle-grips, fix/multi-selected-midi-trims]
   workflow_dispatch:
 permissions:
   contents: read

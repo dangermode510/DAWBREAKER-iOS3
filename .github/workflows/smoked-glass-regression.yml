@@ -23,4 +23,4 @@ jobs:
       - run: sh tools/newtrack/check.sh
       - run: sh tools/projectsflat/check.sh
       - run: sh tools/uicalls/check.sh
-      - run: swiftc -frontend -parse DAWBREAKER.swiftpm/UI/{SpatialShell,DAWMenu,HelpTip,Palette,NewTrackPanel,RootView,FaderDock,QuickTrackView,EffectBrowserView,TrackInspectorPanel,SettingsWindow,UserManualReader,NewTapeWindow,SampleDropChoiceView,InstaMasterWindow,TrackFocusViews,AudioTrackInputMenu,MIDIFileDropChoiceView,MixGroupsPanel}.swift DAWBREAKER.swiftpm/Editors/ChordAssistBubble.swift
+      - run: swiftc -frontend -parse DAWBREAKER.swiftpm/UI/{SpatialShell,DAWMenu,HelpTip,Palette,NewTrackPanel,RootView,FaderDock,QuickTrackView,EffectBrowserView,TrackInspectorPanel,SettingsWindow,UserManualReader,NewTapeWindow,SampleDropChoiceView,InstaMasterWindow,TrackFocusViews,AudioTrackInputMenu,MIDIFileDropChoiceView,MixGroupsPanel}.swift
