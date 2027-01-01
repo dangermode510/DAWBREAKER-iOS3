@@ -143,8 +143,11 @@ final class Session: ObservableObject {
     /// off to the screen's edges so it is in full view (Shift-V brings them back, still floating).
     @Published var editorOpen = false { didSet {
         if editorOpen && !oldValue { exitFullScreenForNewWindow(); keyFocusPick = .editor; hidePopUpWindows(); velocityLaneFolded = true }
+        if !editorOpen, sequencerRollFit != nil { sequencerRollFit = nil }
         if editorOpen != oldValue { updateCompactDockFocus(.editor, opened: editorOpen) }
     } }
+    /// Transient one-shot fit for an explicit sequencer-to-roll opening; consumed after layout.
+    @Published var sequencerRollFit: SequencerRollFit? = nil
     /// The Mixer in the bottom pane of the Tracks Area (X toggles).
     @Published var mixerPaneOpen = false { didSet {
         if mixerPaneOpen && !oldValue { exitFullScreenForNewWindow(); keyFocusPick = .mixer }
@@ -256,6 +259,7 @@ final class Session: ObservableObject {
 
     @Published var selectedRegionID: UUID? = nil {
         didSet {
+            if let fit = sequencerRollFit, fit.clipID != selectedRegionID { sequencerRollFit = nil }
             // Picking one region (or none) ends a Select All; Select All keeps its set.
             if let id = selectedRegionID { if !selectedRegionIDs.contains(id) { selectedRegionIDs = [] } }
             else if !selectedRegionIDs.isEmpty { selectedRegionIDs = [] }
@@ -271,6 +275,7 @@ final class Session: ObservableObject {
     /// Regions picked together (Select All, Select All Inside Cycle); empty = just `selectedRegionID`.
     @Published var selectedRegionIDs: Set<UUID> = [] {
         didSet {
+            if selectedRegionIDs.count > 1, sequencerRollFit != nil { sequencerRollFit = nil }
             // Clips picked (a box, Shift-clicks, Select All): automation points picked before
             // are let go, so the first Delete takes the clips, never hidden points.
             if !selectedRegionIDs.isEmpty, !selectedAutomationPoints.isEmpty { selectedAutomationPoints = [] }
