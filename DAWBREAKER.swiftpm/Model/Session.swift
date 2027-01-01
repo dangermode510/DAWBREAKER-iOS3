@@ -958,7 +958,9 @@ final class Session: ObservableObject {
             if !saveRenamedHistoryState(p) { return false }
         }
         restorePresetLoadStates(label: label, from: project, to: p)
+        let previousTrackOrder = project.tracks.map(\.id)
         commit(p)
+        reconcileDeletedTrackFocus(previous: previousTrackOrder)
         if renamed { didSave(p) }
         return true
     }

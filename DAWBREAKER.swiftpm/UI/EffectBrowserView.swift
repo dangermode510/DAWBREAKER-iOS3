@@ -562,7 +562,7 @@ struct BrowserPanel: View {
             Text("Browser").font(.system(size: 22, weight: .bold)).foregroundStyle(Hardware.textPrimary)
                 .lineLimit(1).minimumScaleFactor(0.6)
                 .accessibilityAddTraits(.isHeader)
-            HelpButton(window: "Library").padding(.leading, 4)
+                .helpWindow("Library")
             Spacer(minLength: 4)
             Button {
                 registry.rescan()

@@ -95,12 +95,33 @@ check(SurfaceChordTyping.chord(input: "1", bank: 2, projectRoot: 0, defaults: pr
       "custom bank plays learned chords on the number row only")
 
 // Nitrous mode: exact layout, scale mappings, extensions, inversion and per-source ownership.
-precondition(NitrousHarmony.rootKeys == ["g","y","h","u","j","k","o","l","p",";","[","'"])
+precondition(NitrousHarmony.rootKeys == ["5","6","7","8","9","0","-","+"])
 precondition(NitrousHarmony.typeKeys == ["q","w","e","r"] && NitrousHarmony.extensionKeys == ["a","s","d","f"])
 precondition(NitrousHarmony.quality("q") == .dim && NitrousHarmony.quality("w") == .min && NitrousHarmony.quality("e") == .maj && NitrousHarmony.quality("r") == .sus)
 precondition(NitrousHarmony.ext("a") == .sixth && NitrousHarmony.ext("s") == .minorSeventh && NitrousHarmony.ext("d") == .majorSeventh && NitrousHarmony.ext("f") == .ninth)
 let nitrousMajor = [0,2,4,5,7,9,11]
 let nitrousMinor = [0,2,3,5,7,8,10]
+precondition(NitrousHarmony.tonicSlot == 1)
+precondition(NitrousHarmony.defaultSplitAt == 4)
+let rootSlots = NitrousHarmony.rootKeys.indices
+func nitrousRoots(_ scale: [Int], root: Int = 0, locked: Bool = true, split: Bool = false, splitAt: Int = 4) -> [Int] {
+    rootSlots.compactMap { NitrousHarmony.rootPitch(slot:$0,octave:4,tonic:root,degrees:scale,locked:locked,split:split,splitAt:splitAt) }
+}
+precondition(nitrousRoots(nitrousMajor) == [59,60,62,64,65,67,69,71])
+precondition(nitrousRoots(nitrousMinor, root: 4) == [62,64,66,67,69,71,72,74])
+precondition(nitrousRoots(nitrousMajor, root: 4, locked: false) == [59,60,61,62,63,64,65,66])
+precondition(nitrousRoots(nitrousMajor, split: true) == [59,60,62,64,53,55,57,59])
+precondition(NitrousHarmony.rootPitch(slot:-1,octave:4,tonic:0,degrees:nitrousMajor,locked:true) == nil)
+precondition(NitrousHarmony.rootPitch(slot:8,octave:4,tonic:0,degrees:nitrousMajor,locked:true) == nil)
+for (usage, input) in [(34,"5"),(35,"6"),(36,"7"),(37,"8"),(38,"9"),(39,"0"),(45,"-"),(46,"="),(87,"+")] {
+    precondition(NitrousHarmony.hardwareInput(usage:usage,input:input) == NitrousHarmony.keyInput(input))
+}
+precondition(NitrousHarmony.hardwareInput(usage:87,input:nil) == "+")
+precondition(NitrousHarmony.hardwareInput(usage:46,input:"+") == "+")
+precondition(NitrousHarmony.takes("=") && NitrousHarmony.takes("+"))
+for obsolete in ["g","y","h","u","j","k","o","l","p",";","[","'","1","2","3","4"] {
+    precondition(!NitrousHarmony.takes(obsolete))
+}
 func nitrousChord(_ q: NitrousHarmony.Quality?, _ e: Set<NitrousHarmony.Extension>, _ inv: Int = 0, keyMode: Bool = false) -> [Int] {
     NitrousHarmony.chord(root: 60, quality: q, extensions: e, keyMode: keyMode, tonic: 0, degrees: nitrousMajor, inversion: inv)
 }
@@ -120,9 +141,16 @@ precondition(NitrousHarmony.chord(root: 60, quality: .sus, extensions: [], keyMo
 var nitrousChecks = 0
 for scale in [nitrousMajor,nitrousMinor,[0,2,4,7,9],[0,3,5,6,7,10],Array(0..<12)] {
     for octave in -1...7 { for tonic in 0..<12 {
-        let roots = (0..<12).compactMap { NitrousHarmony.rootPitch(slot:$0,octave:octave,tonic:tonic,degrees:scale,locked:true) }
-        precondition(roots.count == 12 && Set(roots).count == 12 && roots == roots.sorted())
+        let roots = rootSlots.compactMap { NitrousHarmony.rootPitch(slot:$0,octave:octave,tonic:tonic,degrees:scale,locked:true) }
+        precondition(roots.count == 8 && Set(roots).count == 8 && roots == roots.sorted())
         precondition(roots.allSatisfy { (0...127).contains($0) && scale.contains((($0-tonic)%12+12)%12) })
+        precondition(roots[NitrousHarmony.tonicSlot] % 12 == tonic)
+        precondition(roots[0] == roots[1] + scale.last! - 12)
+        for boundary in 1..<rootSlots.count {
+            let split = rootSlots.compactMap { NitrousHarmony.rootPitch(slot:$0,octave:octave,tonic:tonic,degrees:scale,locked:true,split:true,splitAt:boundary) }
+            precondition(split.count == 8 && split.allSatisfy { (0...127).contains($0) })
+            precondition(split.map { $0 % 12 } == roots.map { $0 % 12 })
+        }
         for root in roots { for q in NitrousHarmony.Quality.allCases { for inv in -12...12 {
             let notes = NitrousHarmony.chord(root:root,quality:q,extensions:Set(NitrousHarmony.Extension.allCases),keyMode:true,tonic:tonic,degrees:scale,inversion:inv)
             precondition(notes.allSatisfy { (0...127).contains($0) && scale.contains((($0-tonic)%12+12)%12) } && notes == Array(Set(notes)).sorted())
@@ -138,13 +166,13 @@ precondition(nitrousHeld.quality == .maj && nitrousHeld.extensions == [.minorSev
 nitrousHeld.modifier(id:"hid:w",input:"w")
 precondition(nitrousHeld.quality == .min)
 precondition(nitrousHeld.release("hid:w").isEmpty && nitrousHeld.quality == .maj)
-nitrousHeld.hold(id:"hid:g",input:"g",notes:[60,64,67])
-nitrousHeld.hold(id:"touch:k",input:"k",notes:[65,67,72])
+nitrousHeld.hold(id:"hid:6",input:"6",notes:[60,64,67])
+nitrousHeld.hold(id:"touch:9",input:"9",notes:[65,67,72])
 precondition(nitrousHeld.newNotes([60,65,71]) == [71])
-let moved = nitrousHeld.revoiced(["hid:g":[60,64,67],"touch:k":[65,67,72]], inversion:1)
+let moved = nitrousHeld.revoiced(["hid:6":[60,64,67],"touch:9":[65,67,72]], inversion:1)
 precondition(moved.pitchCounts[67] == 2 && moved.pitchCounts[60] == nil)
-precondition(nitrousHeld.release("hid:g") == [60,64])
-precondition(nitrousHeld.release("hid:g").isEmpty)
-precondition(nitrousHeld.release("touch:k") == [65,67,72])
+precondition(nitrousHeld.release("hid:6") == [60,64])
+precondition(nitrousHeld.release("hid:6").isEmpty)
+precondition(nitrousHeld.release("touch:9") == [65,67,72])
 precondition(nitrousHeld.clear().isEmpty && nitrousHeld.activeInputs.isEmpty)
 print("PASS Nitrous \(nitrousChecks) bounded chord cases, modifier and held-note ownership")

@@ -1,53 +1,62 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import SwiftUI
 
-// MARK: - Help bubbles: the ? key and help tags
+import Combine
+
+// MARK: - One contextual Help mode and one bubble per presented scene
 //
-// Two ways in, one bubble:
-//   - `HelpButton`: the round ? key on every plug-in window and tool window bar. The pointer
-//     resting on it shows the bubble after a beat (`keyDelay`); a tap (finger, Pencil, click)
-//     pins it until the next tap anywhere, Esc, or a second tap on the ?.
-//   - `.helpTag(name)` / `AltIconKey`: a key's help shows when the pointer rests on it for
-//     `tagDelay` (Settings › View › Help Tags, on by default). A press hides it. Touch never
-//     shows a tag: a finger on a key presses it.
-// Once one bubble has shown, the next appears at once while the pointer moves along a row of
-// keys (`warmWindow`), without the fade, so reading across a toolbar never waits.
+// The top bar's ? is the only DAWBREAKER help toggle. It starts off on every launch, ignores
+// the old always-on Help Tags preference, and never changes a project. With ? on, hover a
+// supported control or title for its help; tap it on a touch-only iPad to pin the same tip
+// without performing the control's action. No separate badges or invisible hit targets when
+// the mode is off. VoiceOver can still read the contextual hints at any time.
 //
-// Where it draws: every `.paletteScene()` root (DAWMenuHost, UI/DAWMenu.swift) owns one
-// `HelpTipCenter` and draws its bubble over everything, in the menu host's space, so a bubble is
-// never clipped by the window it explains. Only `HelpTipOverlay` watches the center; the keys hold
-// it as a plain reference, so showing a bubble redraws nothing but the bubble.
-// The words: Catalog/HelpText.swift (keys, tool windows), Model/PluginHelp.swift (plug-ins).
-// VoiceOver reads the same words as each key's hint.
+// Every paletteScene has a HelpTipCenter for local placement, but all centers follow one
+// HelpMode. They do not publish pointer movement to the rest of the workspace.
+
+/// App-shell mode only; not a persisted preference or project setting. Main thread only.
+final class HelpMode: ObservableObject {
+    static let shared = HelpMode()
+    @Published private(set) var enabled = false
+
+    func toggle() { enabled.toggle() }
+}
 
 /// The one bubble of a hosted hierarchy and the timing that shows and hides it. Main thread only.
 final class HelpTipCenter: ObservableObject {
     struct Shown: Equatable {
-        let owner: String
+        let owner: UUID
         let tip: HelpTip
-        /// What it explains, in the menu host's space (DAWMenuPresenter.space).
         let anchor: CGRect
-        /// Opened by a tap: stays until the next tap anywhere.
         let pinned: Bool
     }
 
-    /// A key's help tag: the pointer rests this long first (seconds).
-    static let tagDelay: Double = 0.6
-    /// The ? key: it is there to be read, so only a short beat.
-    static let keyDelay: Double = 0.12
-    /// After a bubble hides, the next one within this time shows at once.
+    static let hoverDelay: Double = 0.24
     static let warmWindow: Double = 0.4
 
     @Published private(set) var shown: Shown?
+    private let mode: HelpMode
+    private var modeSubscription: AnyCancellable?
     private var pending: DispatchWorkItem?
-    private var pendingOwner: String?
+    private var pendingOwner: UUID?
     private var pendingAnchor: CGRect = .zero
+    private var requestSerial = 0
     private var hiddenAt = Date.distantPast
 
+    init(mode: HelpMode = .shared) {
+        self.mode = mode
+        modeSubscription = mode.$enabled.removeDuplicates().sink { [weak self] on in
+            if !on { self?.reset() }
+        }
+    }
+
+    /// Used by diagnostics to verify that turning help off retires even an unshown request.
+    var hasPendingTip: Bool { pending != nil }
     private var warm: Bool { shown != nil || Date().timeIntervalSince(hiddenAt) < Self.warmWindow }
 
-    /// The pointer came onto (or moves over) `owner`. The tip is built only once per visit.
-    func hover(owner: String, anchor: CGRect, delay: Double, tip: () -> HelpTip?) {
+    /// Hover is ignored while off; its words are built once for each visit.
+    func hover(owner: UUID, anchor: CGRect, delay: Double = HelpTipCenter.hoverDelay, tip: () -> HelpTip?) {
+        guard mode.enabled else { return }
         if shown?.owner == owner { return }
         if pendingOwner == owner { pendingAnchor = anchor; return }
         guard let tip = tip() else { return }
@@ -58,8 +67,10 @@ final class HelpTipCenter: ObservableObject {
         }
         pendingOwner = owner
         pendingAnchor = anchor
+        let serial = requestSerial
         let work = DispatchWorkItem { [weak self] in
-            guard let self, self.pendingOwner == owner else { return }
+            guard let self, self.mode.enabled, self.requestSerial == serial,
+                  self.pendingOwner == owner else { return }
             let at = self.pendingAnchor
             self.pendingOwner = nil
             self.pending = nil
@@ -69,46 +80,50 @@ final class HelpTipCenter: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
 
-    /// A key's help tag (`HelpText.tag(named:)`) at the pointer, when Help Tags is on.
-    func hoverTag(name: String, at point: CGPoint) {
-        guard AppSettings.shared.helpTags else { return }
-        // The tag hangs under the pointer's tip, clear of the arrow (a pointer is ~20 pt tall).
-        let anchor = CGRect(x: point.x - 1, y: point.y - 2, width: 2, height: 22)
-        hover(owner: "tag:" + name, anchor: anchor, delay: Self.tagDelay) { HelpTips.tag(named: name) }
-    }
-
-    /// The pointer left `owner`: a hover bubble goes, a pinned one stays.
-    func leave(owner: String) {
+    /// Leaving dismisses hovering help. Touch-pinned help stays until the same target is
+    /// tapped again, another supported target is inspected, or Help mode is turned off.
+    func leave(owner: UUID) {
         if pendingOwner == owner { cancelPending() }
         if let s = shown, s.owner == owner, !s.pinned { hide() }
     }
 
-    /// A tap on a ? key: pins its bubble (the one the pointer already opened stays where it is),
-    /// or takes it away when it is already pinned.
-    func toggle(owner: String, anchor: CGRect, tip: HelpTip) {
+    /// A disappearing/reused target never keeps a pending or pinned tip from its old identity.
+    func retire(owner: UUID) {
+        if pendingOwner == owner { cancelPending() }
+        if shown?.owner == owner { hide() }
+    }
+
+    func pin(owner: UUID, anchor: CGRect, tip: () -> HelpTip?) {
+        guard mode.enabled, let tip = tip() else { return }
         cancelPending()
         if let s = shown, s.owner == owner {
-            if s.pinned { hide() } else { show(Shown(owner: owner, tip: s.tip, anchor: s.anchor, pinned: true), animated: false) }
+            if s.pinned { hide() }
+            else { show(Shown(owner: owner, tip: tip, anchor: s.anchor, pinned: true), animated: false) }
             return
         }
         show(Shown(owner: owner, tip: tip, anchor: anchor, pinned: true), animated: !warm)
     }
 
-    /// A press on a key with a tag, a tap outside a pinned bubble, Esc.
-    func dismiss() {
+    private func reset() {
         cancelPending()
-        if shown != nil { hide() }
+        hiddenAt = .distantPast
+        if shown != nil {
+            var t = Transaction()
+            t.disablesAnimations = true
+            withTransaction(t) { shown = nil }
+        }
     }
 
     private func cancelPending() {
+        requestSerial &+= 1
         pending?.cancel()
         pending = nil
         pendingOwner = nil
     }
 
     private func show(_ s: Shown, animated: Bool) {
+        guard mode.enabled else { return }
         if animated {
-            // The menu move (UI/Motion.swift): quick, eased out, a fade under Reduce Motion.
             withAnimation(Motion.animation(.menu)) { shown = s }
         } else {
             var t = Transaction()
@@ -122,7 +137,6 @@ final class HelpTipCenter: ObservableObject {
         withAnimation(Motion.animation(.menu, closing: true)) { shown = nil }
     }
 }
-
 private struct HelpTipCenterKey: EnvironmentKey { static let defaultValue: HelpTipCenter? = nil }
 
 extension EnvironmentValues {
@@ -156,8 +170,8 @@ enum HelpTips {
 
 // MARK: - The bubble
 
-/// Draws the shown bubble over the hosted hierarchy. Takes touches only while one is pinned
-/// (then the next tap anywhere closes it and goes no further, like an open menu).
+/// Draws the tip over the hosted hierarchy without creating any full-screen catch layer.
+/// A touch-pinned tip is replaced/dismissed by its target or the global ? key.
 struct HelpTipOverlay: View {
     @ObservedObject var center: HelpTipCenter
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -166,26 +180,17 @@ struct HelpTipOverlay: View {
         GeometryReader { geo in
             ZStack(alignment: .topLeading) {
                 if let s = center.shown {
-                    if s.pinned {
-                        Color.black.opacity(0.001)
-                            .contentShape(Rectangle())
-                            .onTapGesture { center.dismiss() }
-                            .accessibilityHidden(true)
-                        // Esc closes a pinned bubble (hardware keyboard).
-                        Button("") { center.dismiss() }.keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true)
-                    }
                     let size = geo.size
                     HelpBubble(tip: s.tip, maxWidth: min(HelpBubble.width, size.width - 2 * HelpTipPlace.margin))
                         .alignmentGuide(.leading) { d in -HelpTipPlace.x(anchor: s.anchor, width: d.width, in: size) }
                         .alignmentGuide(.top) { d in -HelpTipPlace.y(anchor: s.anchor, height: d.height, in: size) }
-                        .onTapGesture { center.dismiss() }
                         .transition(transition(s, in: size))
                         .id(s.owner)
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
         }
-        .allowsHitTesting(center.shown?.pinned == true)
+        .allowsHitTesting(false)
     }
 
     /// Fades in growing a touch from the side that faces what it explains; Reduce Motion: a fade.
@@ -248,83 +253,96 @@ struct HelpBubble: View {
     }
 }
 
-// MARK: - The ? key
+// MARK: - The single top-bar ? key
 
-/// The round ? key: hover shows `tip`, a tap pins it. `name` is what VoiceOver calls it.
-struct HelpButton: View {
-    @PaletteWatch() private var paletteWatch: ColorPalette
-    @Environment(\.helpTipCenter) private var center
-    @State private var hovered = false
-    let name: String
-    var size: CGFloat = 24
-    /// The words: read when the bubble opens and for VoiceOver's hint.
-    let tip: () -> HelpTip
-
-    /// A tool window's ? (Catalog/HelpText.swift › windows).
-    init(window title: String, size: CGFloat = 24) {
-        self.name = title
-        self.size = size
-        self.tip = { HelpTips.window(title) ?? HelpTip(title: title, text: "") }
-    }
-
-    init(name: String, size: CGFloat = 24, tip: @escaping () -> HelpTip) {
-        self.name = name
-        self.size = size
-        self.tip = tip
-    }
+/// Deliberately not an AltIconKey (those are contextual targets; this toggle must always work).
+struct GlobalHelpKey: View {
+    @ObservedObject private var mode = HelpMode.shared
+    let width: CGFloat
+    let height: CGFloat
 
     var body: some View {
-        GeometryReader { g in
-            let owner = "help:" + name
-            let anchor = { g.frame(in: .named(DAWMenuPresenter.space)) }
-            Button {
-                // A drag on a window's bar that started here moved the window: no tap.
-                guard !WindowMoveLatch.justMoved else { return }
-                center?.toggle(owner: owner, anchor: anchor(), tip: tip())
-            } label: {
+        Button { mode.toggle() } label: {
+            AltKeyFace(lit: mode.enabled, width: width, height: height) {
                 Image(systemName: "questionmark")
-                    .font(.system(size: size * 0.46, weight: .bold))
-                    .foregroundStyle(hovered ? paletteWatch.accent : paletteWatch.textSecondary)
-                    .frame(width: size, height: size)
-                    .background(PaletteRaised(corner: size / 2))
-                    .contentShape(Circle().inset(by: -4))
-            }
-            .shellKeyPress()
-            .onHover { inside in
-                hovered = inside
-                if inside { center?.hover(owner: owner, anchor: anchor(), delay: HelpTipCenter.keyDelay) { tip() } }
-                else { center?.leave(owner: owner) }
+                    .font(.system(size: 16, weight: .bold))
             }
         }
-        .frame(width: size, height: size)
-        .fixedSize()
-        .accessibilityLabel("Help: \(name)")
-        .accessibilityHint(tip().text)
+        .shellKeyPress()
+        .accessibilityLabel("Contextual Help")
+        .accessibilityValue(mode.enabled ? "On" : "Off")
+        .accessibilityAddTraits(mode.enabled ? [.isButton, .isSelected] : .isButton)
+        .accessibilityHint("Turn on, then hover or tap supported controls and window titles for tips. Turn off to edit normally.")
     }
 }
 
-// MARK: - Help tags on keys
+// MARK: - Contextual targets on existing controls and titles
 
 extension View {
-    /// The pointer resting on this key shows its help tag (`HelpText.tag(named:)`); VoiceOver
-    /// reads the same words as its hint. A press hides it.
-    func helpTag(_ name: String) -> some View { modifier(HelpTagModifier(name: name)) }
+    /// Use the control's existing name; no visible decoration is added.
+    func helpTip(_ name: String) -> some View {
+        let entry = HelpText.tag(named: name)?.entry
+        return modifier(HelpTargetModifier(label: name, available: entry != nil,
+                                           hint: entry?.text ?? "", tip: { HelpTips.tag(named: name) }))
+    }
+
+    /// Replaces the old per-window ? with help on the title or section selector itself.
+    func helpWindow(_ title: String) -> some View {
+        let entry = HelpText.window(title)
+        return modifier(HelpTargetModifier(label: title, available: entry != nil,
+                                           hint: entry?.text ?? "", tip: { HelpTips.window(title) }))
+    }
+
+    /// Plug-in titles still use the stock/third-party catalog and its real maker and how-to.
+    func helpPlugin(name: String, tip: @escaping () -> HelpTip) -> some View {
+        modifier(HelpTargetModifier(label: name, available: true, hint: tip().text, tip: { tip() }))
+    }
+
+    /// Some Settings sections already have contextual explanations; reuse those words on the
+    /// heading without obscuring neighboring setting rows or adding another question mark.
+    func helpInfo(_ title: String, text: String?) -> some View {
+        modifier(HelpTargetModifier(label: title, available: text?.isEmpty == false,
+                                           hint: text ?? "", tip: { text.map { HelpTip(title: title, text: $0) } }))
+    }
 }
 
-struct HelpTagModifier: ViewModifier {
+private struct HelpTargetModifier: ViewModifier {
     @Environment(\.helpTipCenter) private var center
-    let name: String
+    @ObservedObject private var mode = HelpMode.shared
+    // A stable, per-view identity, even if two windows have the same name.
+    @State private var owner = UUID()
+    let label: String
+    let available: Bool
+    let hint: String
+    let tip: () -> HelpTip?
 
     func body(content: Content) -> some View {
         content
-            .onContinuousHover(coordinateSpace: .named(DAWMenuPresenter.space)) { phase in
-                guard let center else { return }
-                switch phase {
-                case .active(let p): center.hoverTag(name: name, at: p)
-                case .ended: center.leave(owner: "tag:" + name)
+            .overlay {
+                // Off: no overlay, hover callback, gesture recognizer or hit target. On: the
+                // transparent inspection target deliberately consumes a tap instead of playing/
+                // editing the control. The underlying view and its layout are never replaced.
+                if mode.enabled && available, let center {
+                    GeometryReader { g in
+                        Color.clear.contentShape(Rectangle())
+                            .onContinuousHover(coordinateSpace: .named(DAWMenuPresenter.space)) { phase in
+                                switch phase {
+                                case .active(let p):
+                                    let anchor = CGRect(x: p.x - 1, y: p.y - 2, width: 2, height: 22)
+                                    center.hover(owner: owner, anchor: anchor, tip: tip)
+                                case .ended: center.leave(owner: owner)
+                                }
+                            }
+                            .onTapGesture {
+                                guard !WindowMoveLatch.justMoved else { return }
+                                center.pin(owner: owner, anchor: g.frame(in: .named(DAWMenuPresenter.space)), tip: tip)
+                            }
+                            .onDisappear { center.retire(owner: owner) }
+                            .accessibilityHidden(true)
+                    }
                 }
             }
-            .simultaneousGesture(TapGesture().onEnded { center?.dismiss() })
-            .accessibilityHint(HelpText.tag(named: name)?.entry.text ?? "")
+            .onChange(of: label) { _ in center?.retire(owner: owner) }
+            .accessibilityHint(hint)
     }
 }

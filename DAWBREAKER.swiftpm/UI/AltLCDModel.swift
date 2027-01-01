@@ -70,11 +70,13 @@ enum AltBarFit {
 
     /// The back chevron that opens All Projects: always there.
     static let chevron: Double = 28
-    /// The Settings key and the ••• key at the right edge.
+    /// The Settings, contextual Help and ••• keys at the right edge. The smaller
+    /// compact edges fit all three alongside Play and the position even at 320 pt.
     static let edgeKey: Double = 36
-    static let gap: Double = 4
-    static let groupGap: Double = 10
-    static let padding: Double = 8
+    static func edgeWidth(compactPosition: Bool) -> Double { compactPosition ? 32 : edgeKey }
+    static let gap: Double = 2
+    static let groupGap: Double = 8
+    static let padding: Double = 7
     /// The LCD's bezel (both sides together) and the rule between two of its fields.
     static let lcdBezel: Double = 16
     static let lcdRule: Double = 13
@@ -108,7 +110,8 @@ enum AltBarFit {
     /// The bar's whole width with these pieces shown.
     static func width(of shown: Set<AltBarItem>, compactPosition: Bool = false, overflow: Bool) -> Double {
         let items = shown.sorted()
-        var w = padding * 2 + chevron + edgeKey + (overflow ? gap + edgeKey : 0)
+        let edge = edgeWidth(compactPosition: compactPosition)
+        var w = padding * 2 + chevron + 2 * edge + gap + (overflow ? gap + edge : 0)
         var lastGroup: AltBarItem.Group? = .project
         for i in items {
             w += width(i, compactPosition: compactPosition)
@@ -121,7 +124,7 @@ enum AltBarFit {
             }
             lastGroup = i.group
         }
-        // The Settings group.
+        // The permanent Help and Settings group.
         w += groupGap
         return w
     }

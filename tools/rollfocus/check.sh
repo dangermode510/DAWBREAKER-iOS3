@@ -7,7 +7,7 @@ swiftc=${SWIFTC:-swiftc}
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 {
-  echo "import Foundation"
+  sed -n '1,/^\/\/ MARK:/p' "$app/Engine/MidiTrackPlayer.swift" | sed '$d'
   cat <<'SWIFT'
 final class RealtimeLock {
     private let lock = NSLock()
@@ -16,6 +16,7 @@ final class RealtimeLock {
     func unlock() { lock.unlock() }
 }
 SWIFT
+  awk '/^final class RenderMailboxFlag/,/^}/' "$app/Engine/MidiTrackPlayer.swift"
   awk '/^final class AuditionRing/,/^}/' "$app/Engine/MidiTrackPlayer.swift"
   cat "$app/Model/RollEditPress.swift"
   cat <<'SWIFT'

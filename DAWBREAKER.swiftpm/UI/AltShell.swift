@@ -168,7 +168,7 @@ struct AltIconKey: View {
         .accessibilityLabel(name)
         .accessibilityAddTraits(lit ? [.isButton, .isSelected] : .isButton)
         // The pointer resting on it says what it does (UI/HelpTip.swift).
-        .helpTag(name)
+        .helpTip(name)
     }
 }
 
@@ -311,7 +311,8 @@ struct AltTopBar: View {
             if AltBarItem.allCases.contains(where: { $0.group == .right && plan.has($0) }) { rightKeys(plan) }
             HStack(spacing: CGFloat(AltBarFit.gap)) {
                 if plan.overflow { overflowKey(plan) }
-                AltIconKey(icon: "gearshape", width: CGFloat(AltBarFit.edgeKey), height: Self.keyHeight, iconSize: 16, name: "Settings") { showSettings = true }
+                GlobalHelpKey(width: CGFloat(AltBarFit.edgeWidth(compactPosition: plan.compactPosition)), height: Self.keyHeight)
+                AltIconKey(icon: "gearshape", width: CGFloat(AltBarFit.edgeWidth(compactPosition: plan.compactPosition)), height: Self.keyHeight, iconSize: 16, name: "Settings") { showSettings = true }
                     .tourSpot(.settings)
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
@@ -333,7 +334,7 @@ struct AltTopBar: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("All Projects")
-            .helpTag("All Projects")
+            .helpTip("All Projects")
             if showName {
                 Menu {
                     ProjectMenuItems(history: history, showOpen: $showOpen)
@@ -393,7 +394,7 @@ struct AltTopBar: View {
                 }
                 .shellKeyPress()
                 .accessibilityLabel(st.playing ? "Pause" : "Play")
-                .helpTag(st.playing ? "Pause" : "Play")
+                .helpTip(st.playing ? "Pause" : "Play")
             }
             // Publish the exact Play key bounds, independent of its playing/paused state.
             // This is geometry only; Add Track never calls togglePlay.
@@ -407,7 +408,7 @@ struct AltTopBar: View {
                 }
                 .shellKeyPress()
                 .accessibilityLabel(session.isArmed ? "Record, armed" : "Record")
-                .helpTag("Record")
+                .helpTip("Record")
                 .dawContextMenu { Button("Capture as Recording (Shift-R)") { session.captureRecording() } }
                 .tourSpot(.record)
             }
@@ -415,7 +416,7 @@ struct AltTopBar: View {
                 CaptureKey(live: session.flashbackLive) { ready in
                     AltKeyFace(width: Self.keyWidth, height: Self.keyHeight) { CaptureGlyph(ready: ready, size: 16) }
                 }
-                .helpTag("Capture")
+                .helpTip("Capture")
                 .tourSpot(.capture)
             }
             if plan.has(.forward) { key("forward.fill", name: "Forward one bar") { session.nudge(bars: 1) } }
@@ -445,7 +446,7 @@ struct AltTopBar: View {
         .shellKeyPress()
         .accessibilityLabel("Playback mode")
         .accessibilityValue(mode.title)
-        .helpTag("Playback mode")
+        .helpTip("Playback mode")
         .dawContextMenu { PlaybackModeMenuItems(session: session) }
     }
 
@@ -527,7 +528,7 @@ struct AltTopBar: View {
             }
             .accessibilityLabel("Key")
             .accessibilityValue(AltShell.keyName(k))
-            .helpTag("Key")
+            .helpTip("Key")
             // Shift is held (keyboard): drags copy. Printed on the glass, lit while held.
             ShiftReadout(live: session.copyKey, lit: AltLCD.ink(paletteWatch), size: 6)
         }
@@ -541,7 +542,7 @@ struct AltTopBar: View {
             if plan.has(.countIn) { countInKey }
             if plan.has(.metronome) { metronome }
             if plan.has(.typing) { typingKey }
-            if plan.has(.dsp) { HealthReader(clock.engineHealth) { h in DSPLoadLamp(health: h) }.helpTag("DSP load") }
+            if plan.has(.dsp) { HealthReader(clock.engineHealth) { h in DSPLoadLamp(health: h) }.helpTip("DSP load") }
         }
     }
 
@@ -566,7 +567,7 @@ struct AltTopBar: View {
         } primaryAction: { session.toggleCountIn() }
         .accessibilityLabel("Count-in")
         .accessibilityValue(session.countInOn ? session.countIn.label : "Off")
-        .helpTag("Count-in")
+        .helpTip("Count-in")
     }
 
     @ViewBuilder private var countInItems: some View {
@@ -589,7 +590,7 @@ struct AltTopBar: View {
         } primaryAction: { session.toggleMetronome() }
         .accessibilityLabel("Metronome")
         .accessibilityValue(session.metronomeOn ? "On" : "Off")
-        .helpTag("Metronome")
+        .helpTip("Metronome")
         .tourSpot(.metronome)
     }
 
@@ -634,7 +635,7 @@ struct AltTopBar: View {
         .shellKeyPress()
         .accessibilityLabel("Musical typing")
         .accessibilityValue(on ? "On" : "Off")
-        .helpTag("Musical typing")
+        .helpTip("Musical typing")
         .tourSpot(.typing)
     }
 
@@ -644,7 +645,7 @@ struct AltTopBar: View {
         Menu {
             overflowItems(plan)
         } label: {
-            AltKeyFace(width: CGFloat(AltBarFit.edgeKey), height: Self.keyHeight) {
+            AltKeyFace(width: CGFloat(AltBarFit.edgeWidth(compactPosition: plan.compactPosition)), height: Self.keyHeight) {
                 Image(systemName: "ellipsis").font(.system(size: 16, weight: .bold))
             }
         }
@@ -746,7 +747,7 @@ struct AltLCDTempo: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(name)
-        .helpTag(name)
+        .helpTip(name)
     }
 }
 
@@ -1059,7 +1060,7 @@ struct AltViewBar: View {
         .accessibilityValue(lit ? "Shown" : "Hidden")
         .accessibilityAddTraits(lit ? .isSelected : [])
         .accessibilityAction(.escape) { visibility.dismissTouch() }
-        .helpTag(name)
+        .helpTip(name)
         .dawContextMenu { Text(name) }
         .tourSpot(spot)
         .opacity(visible ? 1 : 0)

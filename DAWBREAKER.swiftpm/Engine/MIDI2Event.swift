@@ -91,6 +91,9 @@ final class MIDIActiveTable {
     private let released: UnsafeMutableBufferPointer<UInt16>
     private var releasedCount = 0
     private var nextUnused = 0
+    /// Slots beyond the high-water mark have never been acquired in this epoch.
+    /// Preserve ascending slot order and holes; callers still test contains(i).
+    @inline(__always) var usedSlots: Range<Int> { 0..<nextUnused }
     private let mask: Int
     private(set) var active = 0
     private var epoch: UInt32 = 1

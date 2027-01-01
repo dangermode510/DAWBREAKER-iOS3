@@ -19,10 +19,21 @@ enum NitrousHarmony {
     }
     static let typeKeys = ["q", "w", "e", "r"]
     static let extensionKeys = ["a", "s", "d", "f"]
-    // Physical piano shape: G H J K L ; ' below Y U O P [.
-    static let rootKeys = ["g", "y", "h", "u", "j", "k", "o", "l", "p", ";", "[", "'"]
+    // Number row: 5 is the degree below the tonic, 6 is the tonic, then 7 8 9 0 - +.
+    static let rootKeys = ["5", "6", "7", "8", "9", "0", "-", "+"]
+    static let tonicSlot = 1
+    static let defaultSplitAt = rootKeys.count / 2
+
+    /// A physical +/- key has the same displayed identity from every input path. The
+    /// standard US-layout =/+ key plays + without needing Shift; a keypad + works too.
+    static func keyInput(_ input: String) -> String { input == "=" ? "+" : input }
     static func takes(_ input: String) -> Bool {
-        typeKeys.contains(input) || extensionKeys.contains(input) || rootKeys.contains(input)
+        let input = keyInput(input)
+        return typeKeys.contains(input) || extensionKeys.contains(input) || rootKeys.contains(input)
+    }
+    static func hardwareInput(usage: Int, input: String?) -> String? {
+        let canonical = keyInput(usage == 87 ? "+" : (input ?? ""))
+        return takes(canonical) ? canonical : nil
     }
     static func quality(_ input: String) -> Quality? {
         typeKeys.firstIndex(of: input).map { Quality.allCases[$0] }
@@ -31,20 +42,23 @@ enum NitrousHarmony {
         extensionKeys.firstIndex(of: input).map { Extension.allCases[$0] }
     }
 
-    /// Lock maps consecutive physical keys to consecutive scale degrees, absolutely, so
-    /// no duplicates or silent black keys. With lock off they play chromatically from C.
+    /// Lock maps consecutive physical keys to consecutive scale degrees, with 6 always
+    /// the tonic in the selected octave. With lock off, 6 is C and the keys are chromatic.
     static func rootPitch(slot: Int, octave: Int, tonic: Int, degrees: [Int], locked: Bool,
-                          split: Bool = false, splitAt: Int = 6) -> Int? {
+                          split: Bool = false, splitAt: Int = defaultSplitAt) -> Int? {
         guard rootKeys.indices.contains(slot) else { return nil }
         let scale = locked && !degrees.isEmpty ? degrees : Array(0..<12)
         let base = 12 * (octave + 1) + (locked ? tonic : 0)
         // Split shifts the register after the selected slot; octave leaves a continuous run.
-        func pitch(_ i: Int) -> Int {
-            base + scale[i % scale.count] + 12 * (i / scale.count)
-                - (split && i >= splitAt ? 12 : 0)
+        func pitch(_ slot: Int) -> Int {
+            let i = slot - tonicSlot
+            let degree = (i % scale.count + scale.count) % scale.count
+            let register = (i - degree) / scale.count
+            return base + scale[degree] + 12 * register
+                - (split && slot >= splitAt ? 12 : 0)
         }
         // Move the whole root range into MIDI bounds rather than folding individual
-        // keys at its ends; octave mode retains 12 distinct ascending roots.
+        // keys at its ends; octave mode retains eight distinct ascending roots.
         let range = rootKeys.indices.map(pitch)
         var shift = 0
         while (range.min() ?? 0) + shift < 0 { shift += 12 }

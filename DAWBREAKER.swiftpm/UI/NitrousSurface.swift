@@ -10,7 +10,7 @@ final class NitrousPerformance: ObservableObject {
     @Published var inversion = 0 { didSet { if oldValue != inversion { refresh() } } }
     @Published var keyMode = true { didSet { if oldValue != keyMode { refresh() } } }
     @Published var split = false
-    @Published var splitAt = 6
+    @Published var splitAt = NitrousHarmony.defaultSplitAt
     @Published var sus2 = false { didSet { if oldValue != sus2 { refresh() } } }
     @Published var bassEnabled = true { didSet { if oldValue != bassEnabled { refresh() } } }
     @Published var bassVoicing = 0 { didSet { if oldValue != bassVoicing { refresh() } } }
@@ -56,6 +56,7 @@ final class NitrousPerformance: ObservableObject {
             && session.selectedChannelID.flatMap { session.project.track($0)?.kind } == .midi
     }
     func down(_ input: String, id: String, session: Session) {
+        let input = NitrousHarmony.keyInput(input)
         guard available(session), !suppressedUntilUp.contains(id), !held.contains(id), !presses.contains(where: { $0.id == id }) else { return }
         self.session = session
         if NitrousHarmony.quality(input) != nil || NitrousHarmony.ext(input) != nil {
@@ -231,7 +232,7 @@ struct NitrousSurface: View {
                     }.buttonStyle(.plain).accessibilityLabel("Play melody on upper keys")
                     if performance.split || performance.melodyUpper {
                         Menu {
-                            ForEach(1..<12, id: \.self) { n in
+                            ForEach(1..<NitrousHarmony.rootKeys.count, id: \.self) { n in
                                 Button(NitrousHarmony.rootKeys[n].uppercased()) { performance.splitAt = n }
                             }
                         } label: {
@@ -336,8 +337,8 @@ private struct NitrousBassDial: View {
     }
 }
 
-/// Single multitouch canvas: pads on the left, playable piano keys on the right. The
-/// displayed note names are the exact scale-mapped roots, even when the physical keys are black.
+/// Single multitouch canvas: modifier pads on the left, eight number-row root keys on
+/// the right. Touch and hardware share the same ordered, scale-mapped root identities.
 private struct NitrousBoard: UIViewRepresentable {
     let session: Session
     @ObservedObject var performance: NitrousPerformance
@@ -376,20 +377,14 @@ private struct NitrousBoard: UIViewRepresentable {
                 let rect = CGRect(x: CGFloat(column) * padWidth, y: CGFloat(row) * half, width: padWidth, height: half).insetBy(dx: 2, dy: 2)
                 result.append(Cell(input: input, rect: rect, dark: true, modifier: true, title: label))
             }}
-            let whites = [0, 2, 4, 5, 7, 9, 11]
-            let blacks = [(1, 1), (3, 2), (6, 4), (8, 5), (10, 6)]
-            let w = keyboardWidth / 7
+            let w = keyboardWidth / CGFloat(NitrousHarmony.rootKeys.count)
             func label(_ n: Int) -> String {
                 guard let session, let p = performance?.pitch(n, session: session) else { return "—" }
                 return "\(MusicalKey.noteNames[p % 12])\(p / 12 - 1)"
             }
-            for (i, n) in whites.enumerated() {
-                let rect = CGRect(x: start + CGFloat(i) * w, y: 0, width: w, height: height).insetBy(dx: 1, dy: 1)
-                result.append(Cell(input: NitrousHarmony.rootKeys[n], rect: rect, dark: false, modifier: false, title: label(n)))
-            }
-            for (n, position) in blacks {
-                let rect = CGRect(x: start + CGFloat(position) * w - w * 0.31, y: 1, width: w * 0.62, height: height * 0.58)
-                result.append(Cell(input: NitrousHarmony.rootKeys[n], rect: rect, dark: true, modifier: false, title: label(n)))
+            for (slot, input) in NitrousHarmony.rootKeys.enumerated() {
+                let rect = CGRect(x: start + CGFloat(slot) * w, y: 0, width: w, height: height).insetBy(dx: 1, dy: 1)
+                result.append(Cell(input: input, rect: rect, dark: false, modifier: false, title: label(slot)))
             }
             return result
         }
@@ -403,7 +398,7 @@ private struct NitrousBoard: UIViewRepresentable {
                 UIColor(Hardware.hairline).setStroke(); path.lineWidth = 1; path.stroke()
                 let ink: UIColor = on ? UIColor(Hardware.onAccent) : cell.dark ? UIColor(Hardware.textPrimary) : .black
                 let font = UIFont.monospacedSystemFont(ofSize: min(12, max(7, cell.rect.width / 3.8)), weight: .semibold)
-                let melody = !cell.modifier && performance?.melodyUpper == true && (NitrousHarmony.rootKeys.firstIndex(of: cell.input) ?? 0) >= (performance?.splitAt ?? 6)
+                let melody = !cell.modifier && performance?.melodyUpper == true && (NitrousHarmony.rootKeys.firstIndex(of: cell.input) ?? 0) >= (performance?.splitAt ?? NitrousHarmony.defaultSplitAt)
                 let labels = [cell.title, cell.input.uppercased() + (melody ? " ♪" : "")]
                 for (i, label) in labels.enumerated() {
                     let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: ink]

@@ -127,8 +127,8 @@ struct StripSilenceWindow: View {
             Text("Strip Silence").font(.system(size: 15, weight: .bold)).foregroundStyle(Hardware.textPrimary)
                 .lineLimit(1)
                 .accessibilityAddTraits(.isHeader)
+                .helpWindow("Strip Silence")
             Text("Ctrl-X keeps").font(.system(size: 11)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
-            HelpButton(window: "Strip Silence")
             Spacer(minLength: 4)
             Button { session.cancelStripSilence() } label: {
                 Image(systemName: "xmark").font(.system(size: 12, weight: .heavy)).foregroundStyle(paletteWatch.textPrimary)

@@ -185,7 +185,6 @@ private struct QuickTrackHeader: View {
     @State private var patchName = ""
     @State private var patchChannelID: UUID?
     @State private var savePatchPrompt = false
-    @State private var showCompactHelp = false
 
     var body: some View {
         let auxMode = session.quickAuxID != nil
@@ -222,9 +221,6 @@ private struct QuickTrackHeader: View {
                 patchChannelID = nil
             }
         } message: { Text("Save this track’s instrument and effects to the user library.") }
-        .alert("Quick Track", isPresented: $showCompactHelp) {
-            Button("OK", role: .cancel) {}
-        } message: { Text(HelpTips.window("Quick Track")?.text ?? "Track, Sends and Output controls.") }
         .accessibilityHint("Swipe down to hide Quick Track")
     }
 
@@ -242,7 +238,7 @@ private struct QuickTrackHeader: View {
                 Text(onOutput ? "Stereo Out" : (track?.name ?? "—")).font(.system(size: 18, weight: .bold)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
             }
             .frame(width: 170, alignment: .leading)
-            HelpButton(window: "Quick Track")
+            .helpWindow("Quick Track")
             Spacer()
             if !auxMode {
                 HStack(spacing: 2) {
@@ -338,6 +334,7 @@ private struct QuickTrackHeader: View {
                     .truncationMode(.tail)
                     .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                     .accessibilityLabel(name)
+                    .helpWindow("Quick Track")
             } else {
                 Spacer(minLength: 0)
             }
@@ -352,7 +349,7 @@ private struct QuickTrackHeader: View {
                             .shellKeyPress()
                             .accessibilityLabel(title)
                             .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
-                            .helpTag(title)
+                            .helpTip(title)
                         }
                     }
                 } else {
@@ -391,12 +388,12 @@ private struct QuickTrackHeader: View {
                         savePatchPrompt = true
                     } label: { Label("Save Patch", systemImage: "square.and.arrow.down") }
                 }
-                Button { showCompactHelp = true } label: { Label("Help", systemImage: "questionmark.circle") }
                 Button { Motion.run(.dock) { session.pluginAreaOpen = false } } label: {
                     Label("Hide Quick Track", systemImage: "chevron.down")
                 }
             } label: { compactKey("ellipsis", on: editing) }
             .accessibilityLabel("Quick Track options")
+            .helpWindow("Quick Track")
         }
         .padding(.horizontal, fit.compactInset)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

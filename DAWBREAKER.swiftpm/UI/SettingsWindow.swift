@@ -140,6 +140,7 @@ struct SettingsWindow: View {
                 Text("Settings").font(.system(size: 20, weight: .bold)).foregroundStyle(Hardware.textPrimary)
                     .padding(.leading, 14).padding(.trailing, 18)
                     .accessibilityAddTraits(.isHeader)
+                    .helpTip("Settings")
             }
             SettingsSegments(options: SettingsTab.allCases.map(\.rawValue), selected: tab.rawValue, width: compact ? nil : 360) { t in
                 Motion.run(.page) { tab = SettingsTab(rawValue: t) ?? .app }

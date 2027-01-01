@@ -154,9 +154,9 @@ struct AltMixerView: View {
             }
             .accessibilityLabel("Mixer section")
             .accessibilityValue(current)
+            .helpWindow("Mixer")
             ScrollView(.horizontal, showsIndicators: true) {
                 HStack(spacing: 8) {
-                    HelpButton(window: "Mixer")
                     MixGroupsKey()
                     MixSnapshotsMenu()
                     previewMenu
@@ -204,8 +204,8 @@ struct AltMixerView: View {
     private var header: some View {
         HStack(spacing: 14) {
             AltSegmented(options: ["Tracks", "Returns"], selected: tab, segmentWidth: 124, height: 38) { tab = $0 }
+                .helpWindow("Mixer")
             Spacer()
-            HelpButton(window: "Mixer")
             // Mixer groups (links and VCA faders) and saved mixes (Model/MixGroups.swift).
             MixGroupsKey()
             MixSnapshotsMenu()

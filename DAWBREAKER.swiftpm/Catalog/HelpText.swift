@@ -4,9 +4,8 @@ import Foundation
 // MARK: - Help tips: the words
 //
 // What a key, tool or window does, in one or two plain sentences. Shown in a help bubble
-// (UI/HelpTip.swift):
-//   - over a key while the pointer rests on it (a help tag, Settings › View › Help Tags), and
-//   - from the ? key on every plug-in window and tool window (hover it, or tap it on the screen).
+// (UI/HelpTip.swift): turn on the top bar's single ? and hover a control or window title,
+// or tap it on a touch screen. The control's usual action is not performed during inspection.
 // A key's entry is found by the name the key already gives VoiceOver ("Pointer", "Cycle"), so
 // the bubble and VoiceOver's hint say the same thing.
 //
@@ -70,7 +69,7 @@ enum HelpText {
         "Cycle": Entry(text: "Loops the yellow range in the ruler. Hold or right-click it for Label Punch.", shortcut: "Cycle Mode"),
         "Playback mode": Entry(text: "Song Mode plays the clips; Pattern Mode plays the Step Sequencer patterns. Hold it for both and Back to Arrangement.", shortcut: "Pattern / Song Mode"),
         "Back to Arrangement": Entry(text: "Every track goes back to playing its clips. Lit while a pattern plays over the arrangement.", shortcut: "Back to Arrangement"),
-        "Low Latency Mode": Entry(text: "A 64-sample buffer while you monitor an input or play an instrument, for the shortest delay. Every plug-in stays in the sound."),
+        "Low Latency Mode": Entry(text: "Uses the chosen audio buffer with the live monitoring path, keeping pitch correction active."),
         "Count-in": Entry(text: "Bars of click before a recording starts. Tap to turn it on or off, hold to pick the length.", shortcut: "Count In On / Off"),
         "Metronome": Entry(text: "The click. Tap to turn it on or off, hold for its sound, level and count-in options.", shortcut: "Metronome On / Off"),
         "Musical typing": Entry(text: "The letter keys play notes on the selected track while the Caps Lock light is on."),
@@ -104,7 +103,12 @@ enum HelpText {
         "Editors": Entry(text: "The piano roll for MIDI clips, the audio editor for audio clips, the Step Sequencer for patterns.", shortcut: "Editor (Piano Roll / Audio)"),
         "Plug-ins": Entry(text: "Quick Track: the selected track's instrument, MIDI FX and Audio FX as cards.", shortcut: "Plug-in area (track quick access)"),
         "Mixer": Entry(text: "Every track's channel strip: faders, pan, sends and plug-in slots.", shortcut: "Mixer"),
-        "Play Surfaces": Entry(text: "Keyboard, drum pads and chord strips to play the selected track by touch.", shortcut: "Play Surfaces (Keyboard)")
+        "Play Surfaces": Entry(text: "Keyboard, drum pads and chord strips to play the selected track by touch.", shortcut: "Play Surfaces (Keyboard)"),
+        "Nitrous mode": Entry(text: "Plays chords with performance controls for voicing, bass, strum, arpeggios and patterns."),
+        "Play velocity": Entry(text: "Sets the velocity of new notes you play on a MIDI track."),
+        "Track": Entry(text: "Shows the selected track’s instrument, MIDI FX and Audio FX."),
+        "Sends": Entry(text: "Shows send destinations and levels for the selected track."),
+        "Output": Entry(text: "Shows the output channel and its plug-in chain.")
     ]
 
     // MARK: Tool windows

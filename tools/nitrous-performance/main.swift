@@ -11,8 +11,27 @@ func clean() {
     check(session.sounds.isEmpty && performance.activeInputs.isEmpty, "release all")
 }
 func set(_ values: [Int]) -> Set<Int> { Set(values) }
-check((0..<8).compactMap { performance.pitch($0, session: session) } == [52,54,55,57,59,60,62,64], "E minor mapping even with global lock off")
-down("g","root")
+check(NitrousHarmony.rootKeys.indices.compactMap { performance.pitch($0, session: session) } == [50,52,54,55,57,59,60,62], "E minor number row: 5 lower VII, 6 tonic, + VII")
+for (slot, key) in NitrousHarmony.rootKeys.enumerated() {
+    let root = performance.pitch(slot, session: session)!
+    down(key, "root:" + key)
+    check(session.sounds.contains(root) && performance.activeInputs == [key], "printed key plays and highlights exact root")
+    up("root:" + key)
+    check(session.sounds.isEmpty, "each number-row root has exact release")
+}
+down("g","old")
+check(session.sounds.isEmpty && performance.activeInputs.isEmpty, "former root letters no longer play")
+down("=","hid:46")
+let upper = session.sounds
+check(!upper.isEmpty && performance.activeInputs == ["+"], "equals aliases printed plus")
+down("+","hid:46")
+down("+","hid:87")
+check(session.sounds == upper && performance.activeInputs == ["+"], "duplicate path and separate keypad plus owners")
+up("hid:46")
+check(session.sounds == upper, "keypad plus survives equals release")
+up("hid:87")
+check(session.sounds.isEmpty && performance.activeInputs.isEmpty, "plus aliases release without stuck notes")
+down("6","root")
 check(session.sounds == set([40,52,55,59]), "E minor with independent bass")
 down("e","major")
 check(session.sounds == set([40,52,55,59]), "manual major stays in E minor")
@@ -35,8 +54,8 @@ check(session.sounds.isEmpty, "no stuck notes")
 performance.inversion = 0
 performance.bassVoicing = 0
 performance.keyMode = false
-check(performance.pitch(0, session: session) == 48, "literal note mode")
-down("g","one")
+check(performance.pitch(1, session: session) == 48, "literal note mode")
+down("6","one")
 check(session.sounds == set([48]), "note plays monophonic")
 down("s","seventh")
 check(session.sounds == set([48]), "extension alone doesn't create chord")
@@ -48,8 +67,8 @@ up("seventh"); up("one")
 performance.keyMode = true
 performance.melodyUpper = true
 performance.splitAt = 6
-down("g","lower")
-down("o","melody")
+down("6","lower")
+down("+","melody")
 down("s","extension")
 check(session.sounds == set([52,55,59,62]), "melody and chord share pitch")
 up("extension")
@@ -60,13 +79,13 @@ up("melody")
 check(!session.sounds.contains(62), "melody releases independently")
 up("sus2"); up("lower")
 performance.melodyUpper = false
-down("g","same"); down("g","same"); down("g","other")
+down("6","same"); down("6","same"); down("6","other")
 check(session.sounds == set([52,55,59]), "duplicate keyboard event and two physical owners")
 up("same")
 check(session.sounds == set([52,55,59]), "two physical owners share exact notes")
 up("other")
 performance.bassEnabled = true
-down("g","first"); down("y","second")
+down("6","first"); down("7","second")
 check(session.sounds.contains(42) && !session.sounds.contains(40), "newest chord owns mono bass")
 up("second")
 check(session.sounds == set([40,52,55,59]), "previous bass restores when newest root releases")
@@ -83,7 +102,7 @@ check(session.sounds.isEmpty, "rejected and recovered voices release")
 performance.bassEnabled = false
 for mode in NitrousHarmony.Articulation.allCases {
     performance.articulation = mode
-    down("g","mode")
+    down("6","mode")
     let initial = session.sounds
     performance.advance()
     let second = session.sounds
@@ -102,7 +121,7 @@ for mode in NitrousHarmony.Articulation.allCases {
     check(session.sounds.isEmpty && session.events.count == count, "no delayed notes after release")
 }
 performance.articulation = .strum
-down("g","clock")
+down("6","clock")
 RunLoop.main.run(until: Date().addingTimeInterval(0.09))
 check(session.sounds.count == 3, "real timer advances while held")
 session.popUpsHidden = true
@@ -110,13 +129,13 @@ performance.advance()
 check(session.sounds.isEmpty && performance.activeInputs.isEmpty, "popup blocks and cancels")
 session.popUpsHidden = false
 performance.articulation = .arp
-down("g","hide")
+down("6","hide")
 clean()
 let count = session.events.count
 RunLoop.main.run(until: Date().addingTimeInterval(0.16))
 check(session.events.count == count, "releaseAll cancels pending timer")
 for blocked in 0..<5 {
-    down("g","blocked")
+    down("6","blocked")
     switch blocked {
     case 0: session.playSurfaceOpen = false
     case 1: session.playSurfaceNitrous = false
@@ -130,14 +149,14 @@ for blocked in 0..<5 {
     session.renderJob = nil; session.project.kind = .midi
 }
 performance.articulation = .arp
-down("g","stopped"); down("e","stoppedPad")
+down("6","stopped"); down("e","stoppedPad")
 performance.cancelForStop(session: session)
 let stopCount = session.events.count
-down("g","stopped"); down("e","stoppedPad")
+down("6","stopped"); down("e","stoppedPad")
 RunLoop.main.run(until: Date().addingTimeInterval(0.16))
 check(session.events.count == stopCount && session.sounds.isEmpty, "Stop suppresses repeats and timers")
 up("stopped"); up("stoppedPad")
-down("g","stopped")
+down("6","stopped")
 check(!session.sounds.isEmpty, "new physical press after Stop plays")
 up("stopped")
 let ring = MIDIInputProbe()

@@ -559,7 +559,7 @@ struct RootView: View {
         .shellKeyPress()
         .accessibilityLabel(name)
         .accessibilityAddTraits(selected ? .isSelected : [])
-        .helpTag(name)
+        .helpTip(name)
     }
 
     /// A dock's drag bar: drag up/down to resize, double-tap or ✕ to close.

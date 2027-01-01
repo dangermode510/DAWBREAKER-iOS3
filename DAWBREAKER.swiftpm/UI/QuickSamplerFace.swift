@@ -181,12 +181,10 @@ private struct QSTitleBar: View {
                     if let id { session.togglePluginOn(id) }
                 }
                 Text("Q-SAMPLER").font(.system(size: 20, weight: .bold)).foregroundStyle(Hardware.Face.textPrimary).lineLimit(1).fixedSize()
-                // ?: what Q-Sampler does and how to use it (Model/PluginHelp.swift).
-                HelpButton(name: "Q-SAMPLER") { [session] in
-                    id.flatMap { session.pluginSource(instance: $0) }.map { PluginHelp.tip($0.0, kind: $0.1) }
-                        ?? HelpTip(title: "Q-Sampler", text: "One-sample instrument: Classic, One Shot, Slice and Recorder, with Hot Cues.")
-                }
-                .padding(.leading, 6)
+                    .helpPlugin(name: "Q-SAMPLER") { [session] in
+                        id.flatMap { session.pluginSource(instance: $0) }.map { PluginHelp.tip($0.0, kind: $0.1) }
+                            ?? HelpTip(title: "Q-Sampler", text: "One-sample instrument: Classic, One Shot, Slice and Recorder, with Hot Cues.")
+                    }
                 Spacer(minLength: 8)
                 Button { if !WindowMoveLatch.justMoved, let id { session.toggleCompareAB(instance: id) } } label: {
                     Text("A / B").font(.system(size: 14, weight: .bold)).foregroundStyle(Hardware.Face.textSecondary)

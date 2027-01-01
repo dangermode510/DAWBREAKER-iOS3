@@ -39,7 +39,7 @@ for page in Tracks Returns VCAs Master; do
     echo "  FAIL the narrow mixer lost its $page page"; fail=1
   fi
 done
-for fn in 'HelpButton(window: "Mixer")' 'MixGroupsKey()' 'MixSnapshotsMenu()' 'previewMenu'; do
+for fn in '.helpWindow("Mixer")' 'MixGroupsKey()' 'MixSnapshotsMenu()' 'previewMenu'; do
   for section in compactHeader header; do
     if ! awk -v section="$section" '
       /^    private (func|var) / { if (seen) exit; if (index($0, section) != 0) seen = 1 }

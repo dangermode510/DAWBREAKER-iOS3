@@ -178,6 +178,7 @@ extension Session {
     func deleteTracks(_ ids: [UUID]) {
         let gone = Set(project.withStackContents(ids))
         guard !gone.isEmpty else { return }
+        let previous = project.tracks.map(\.id)
         edit(gone.count == 1 ? "Remove track" : "Delete \(gone.count) tracks") { p in
             p.keepingVCALanes { q in
                 q.tracks.removeAll { gone.contains($0.id) }
@@ -185,10 +186,40 @@ extension Session {
                 q.pruneMixGroups()
             }
         }
-        selectedTrackIDs = []
-        if let sel = selectedChannelID, gone.contains(sel) { select(project.tracks.first?.id) }
-        forgetRacks(gone)
-        if gone.count > 1 { flash("DELETED \(gone.count) TRACKS") }
+        let removed = reconcileDeletedTrackFocus(previous: previous)
+        guard !removed.isEmpty else { return }
+        forgetRacks(removed)
+        if removed.count > 1 { flash("DELETED \(removed.count) TRACKS") }
+    }
+
+    /// Shared by track deletion, Delete Unused Tracks and undo/redo. Use actual
+    /// removed IDs, not requested IDs: a frozen track can refuse the edit.
+    @discardableResult
+    func reconcileDeletedTrackFocus(previous: [UUID]) -> Set<UUID> {
+        let removed = Set(previous).subtracting(project.tracks.map(\.id))
+        guard !removed.isEmpty else { return removed }
+        if let focus = selectedChannelID, removed.contains(focus) {
+            let replacement = TrackDeletionFocus.resolve(previous: previous, removed: removed,
+                                                         visible: Set(project.arrangeTracks.map(\.id)))
+            selectedTrackIDs = []
+            trackSelectionAnchor = replacement
+            select(replacement, preserveArrangeViewport: true)
+            if replacement == nil {
+                selectedRegionID = nil
+                putTrackWindowsAway()
+            } else {
+                selectRegionsOfSelectedTracks()
+            }
+        } else {
+            // Deleting an unrelated track must not steal focus.
+            let remaining = selectedTrackIDs.subtracting(removed)
+            let selection = remaining.count > 1 ? remaining : []
+            if selectedTrackIDs != selection { selectedTrackIDs = selection }
+            if let anchor = trackSelectionAnchor, removed.contains(anchor) {
+                trackSelectionAnchor = selectedChannelID
+            }
+        }
+        return removed
     }
 
     /// Save Patch from the track menu: one track saves its channel strip under the name, a stack

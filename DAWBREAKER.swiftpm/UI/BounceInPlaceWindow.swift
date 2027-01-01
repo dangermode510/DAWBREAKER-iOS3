@@ -88,7 +88,7 @@ struct BounceInPlaceWindow: View {
                 Text("Bounce In Place").font(.system(size: 16, weight: .bold)).foregroundStyle(Hardware.textPrimary)
                     .lineLimit(1).minimumScaleFactor(0.8)
                     .accessibilityAddTraits(.isHeader)
-                HelpButton(window: "Bounce In Place")
+                    .helpWindow("Bounce In Place")
             }
             .padding(.horizontal, 96)
             HStack(spacing: 0) {

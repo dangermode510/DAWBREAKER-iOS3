@@ -366,6 +366,10 @@ struct KeyHost: UIViewRepresentable {
         }
 
         private func typingTakes(_ s: Shortcut) -> Bool {
+            // On the standard number row, Shift-= produces +. Reserve that exact
+            // shortcut only in Nitrous, whether UIKit describes it as = or +.
+            if nitrousTypingActive, s.modifiers == .shift, let input = KeyHost.input(for: s.key),
+               NitrousHarmony.keyInput(input) == "+" { return true }
             guard (typingActive || nitrousTypingActive), s.modifiers.isEmpty else { return false }
             if surfaceExpressionActive, let input = KeyHost.input(for: s.key),
                [UIKeyCommand.inputUpArrow, UIKeyCommand.inputDownArrow,
@@ -671,7 +675,8 @@ struct KeyHost: UIViewRepresentable {
                 }
                 return true
             }
-            if nitrousTypingActive, let input = KeyHost.gcInput[code.rawValue], NitrousHarmony.takes(input) {
+            if nitrousTypingActive,
+               let input = NitrousHarmony.hardwareInput(usage: code.rawValue, input: KeyHost.gcInput[code.rawValue]) {
                 session.nitrousPerformance.down(input, id: "hid:" + String(code.rawValue), session: session)
                 return true
             }

@@ -99,9 +99,9 @@ struct ModulationWindow: View {
             Text("Modulation").font(.system(size: 15, weight: .bold)).foregroundStyle(Hardware.textPrimary)
                 .lineLimit(1)
                 .accessibilityAddTraits(.isHeader)
+                .helpWindow("Modulation")
             Text(name).font(.system(size: 12, weight: .medium)).foregroundStyle(Hardware.textSecondary)
                 .lineLimit(1).truncationMode(.middle)
-            HelpButton(window: "Modulation")
             Spacer(minLength: 4)
             Button { session.closeModulationWindow() } label: {
                 Image(systemName: "xmark").font(.system(size: 12, weight: .heavy)).foregroundStyle(paletteWatch.textPrimary)

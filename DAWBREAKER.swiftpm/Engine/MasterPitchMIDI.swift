@@ -136,20 +136,20 @@ final class MasterPitchMIDI {
                     nativePedal.entries[i].event = e
                 } else {
                     if let i = nativePedal.find(channel) { nativePedal.remove(i) }
-                    for i in nativeHeld.entries.indices where nativeHeld.contains(i) && channelKey(nativeHeld.entries[i].event) == channel && nativeHeld.entries[i].count == 0 {
+                    for i in nativeHeld.usedSlots where nativeHeld.contains(i) && channelKey(nativeHeld.entries[i].event) == channel && nativeHeld.entries[i].count == 0 {
                         if nativeHeld.entries[i].output >= 0 { nativePending -= 1 }
                         nativeHeld.remove(i)
                     }
                 }
             case 120, 123:
-                for i in nativeHeld.entries.indices where nativeHeld.contains(i) && channelKey(nativeHeld.entries[i].event) == channel {
+                for i in nativeHeld.usedSlots where nativeHeld.contains(i) && channelKey(nativeHeld.entries[i].event) == channel {
                     if nativeHeld.entries[i].skipped != 0 { nativeCollapsed -= 1 }
                     if nativeHeld.entries[i].output >= 0 { nativePending -= 1 }
                     nativeHeld.remove(i)
                 }
             case 121:
                 if let i = nativePedal.find(channel) { nativePedal.remove(i) }
-                for i in nativeHeld.entries.indices where nativeHeld.contains(i) && channelKey(nativeHeld.entries[i].event) == channel && nativeHeld.entries[i].count == 0 {
+                for i in nativeHeld.usedSlots where nativeHeld.contains(i) && channelKey(nativeHeld.entries[i].event) == channel && nativeHeld.entries[i].count == 0 {
                     if nativeHeld.entries[i].output >= 0 { nativePending -= 1 }
                     nativeHeld.remove(i)
                 }
@@ -231,7 +231,7 @@ final class MasterPitchMIDI {
         }
         if changing {
             nativeChannelCount = 0
-            for i in nativeHeld.entries.indices where nativeHeld.contains(i) && (nativeHeld.entries[i].count > 0 || nativeHeld.entries[i].mapped >= 0) {
+            for i in nativeHeld.usedSlots where nativeHeld.contains(i) && (nativeHeld.entries[i].count > 0 || nativeHeld.entries[i].mapped >= 0) {
                 nativeNote(i, pitch: lastPitch, on: false)
                 let e = nativeHeld.entries[i].event
                 rememberChannel(channelKey(e), pedal: false)
@@ -240,7 +240,7 @@ final class MasterPitchMIDI {
             }
             nativeCollapsed = 0; nativePending = 0
             // Pedal-only channels also need reset before old notes retire.
-            for i in nativePedal.entries.indices where nativePedal.contains(i) {
+            for i in nativePedal.usedSlots where nativePedal.contains(i) {
                 let e = nativePedal.entries[i].event
                 rememberChannel(channelKey(e), pedal: true)
             }
@@ -286,7 +286,7 @@ final class MasterPitchMIDI {
                     pendingRelease[index] = 1; pendingCount += 1
                 }
             }
-            for i in nativeHeld.entries.indices where nativeHeld.contains(i) && (nativeHeld.entries[i].count > 0 || nativeHeld.entries[i].mapped >= 0) {
+            for i in nativeHeld.usedSlots where nativeHeld.contains(i) && (nativeHeld.entries[i].count > 0 || nativeHeld.entries[i].mapped >= 0) {
                 nativeNote(i, pitch: shift, on: true)
                 if nativeHeld.entries[i].count > 1 { nativeHeld.entries[i].skipped = 1; nativeCollapsed += 1 }
                 if nativeHeld.entries[i].count == 0 { nativeHeld.entries[i].output = 1; nativePending += 1 }
@@ -307,7 +307,7 @@ final class MasterPitchMIDI {
                 pendingRelease[index] = 0
             }
             pendingCount = 0
-            for i in nativeHeld.entries.indices where nativeHeld.contains(i) && nativeHeld.entries[i].output >= 0 {
+            for i in nativeHeld.usedSlots where nativeHeld.contains(i) && nativeHeld.entries[i].output >= 0 {
                 if nativeHeld.entries[i].count == 0 { nativeNote(i, pitch: shift, on: false, frame: releaseFrame) }
                 nativeHeld.entries[i].output = -1
                 if nativeHeld.entries[i].count == 0 && nativeHeld.entries[i].mapped < 0 { nativeHeld.remove(i) }
