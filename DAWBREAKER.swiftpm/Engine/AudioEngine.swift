@@ -21,13 +21,13 @@ final class AudioEngine {
     static let maximumFrames = 4096
     /// 32 frames is 0.7 ms at 48 kHz; an iPad or interface that can't go that low runs at its
     /// smallest, and the top bar shows the size it really runs (requested / actual).
-    static let bufferFrameChoices = [32, 64, 128, 256, 512, 1024]
+    static let bufferFrameChoices = IOBufferPreference.choices
     /// v2: everyone starts again at 128 (user: "app needs to run ultra low latency at 128"),
     /// whatever was saved before; a later choice in Settings is kept.
     private static let bufferFramesKey = "DAWBREAKER.BufferFrames.v2"
     /// 128 frames (2.7 ms at 48 kHz) on every build. Swift Playgrounds debug builds run the DSP
     /// slower than Release; the DSP meter shows when that's too much.
-    static let defaultBufferFrames: Int = 128
+    static let defaultBufferFrames: Int = IOBufferPreference.defaultFrames
 
     /// Made again only after iOS resets its media services (the old engine is dead then).
     private var avEngine = AVAudioEngine()
@@ -335,8 +335,6 @@ final class AudioEngine {
     var modulationTargets: [UUID: [AutomationTarget]] = [:]
     /// Main thread. Some track monitors its input in the last graph (before feedback protection).
     private(set) var monitoringWanted = false
-    /// Main thread. The I/O buffer Low Latency Mode asked for while monitoring (nil = the user's own).
-    private(set) var monitoringBufferFrames: Int? = nil
     /// Main thread → audio thread through the mailbox: the session's gate (open unless held),
     /// feedback detection on / off, and how far recorded input is moved earlier.
     private var monitorGateOpen = true            // audio thread
@@ -451,9 +449,10 @@ final class AudioEngine {
     var preferredBufferFrames: Int {
         get {
             let saved = UserDefaults.standard.integer(forKey: AudioEngine.bufferFramesKey)
-            return AudioEngine.bufferFrameChoices.contains(saved) ? saved : AudioEngine.defaultBufferFrames
+            return IOBufferPreference.frames(saved: saved)
         }
         set {
+            guard AudioEngine.bufferFrameChoices.contains(newValue) else { return }
             UserDefaults.standard.set(newValue, forKey: AudioEngine.bufferFramesKey)
             configureSession()
         }
@@ -953,9 +952,8 @@ final class AudioEngine {
             try session.setActive(true)
             // The buffer in frames at the rate the hardware actually runs (44.1 kHz on some
             // interfaces), asked for after activation so it isn't overridden.
-            let frames = monitoringBufferFrames ?? preferredBufferFrames
-            let rate = session.sampleRate > 0 ? session.sampleRate : 48000
-            try session.setPreferredIOBufferDuration(Double(frames) / rate)
+            try session.setPreferredIOBufferDuration(IOBufferPreference.duration(frames: preferredBufferFrames,
+                                                                                 hardwareRate: session.sampleRate))
         } catch {
             health.statusText = "Audio session: \(error.localizedDescription)"
         }
@@ -1010,18 +1008,6 @@ final class AudioEngine {
     func setFeedbackDetection(_ on: Bool) { post(.feedbackDetection(on)) }
     /// After a howl: monitoring may come back.
     func resetFeedback() { post(.feedbackReset) }
-
-    /// Low Latency Mode's buffer while monitoring (nil = the user's own). Asked of iOS straight
-    /// away; the device keeps running.
-    func setMonitoringBuffer(_ frames: Int?) {
-        guard frames != monitoringBufferFrames else { return }
-        monitoringBufferFrames = frames
-        guard sourceNode != nil, !offlineRenderActive else { return }
-        let session = AVAudioSession.sharedInstance()
-        let rate = session.sampleRate > 0 ? session.sampleRate : 48000
-        try? session.setPreferredIOBufferDuration(Double(frames ?? preferredBufferFrames) / rate)
-        refreshHealth()
-    }
 
     /// The round trip iOS reports right now (seconds): input latency, output latency, one buffer.
     var latencyReport: (input: Double, output: Double, buffer: Double) {
@@ -1426,7 +1412,7 @@ final class AudioEngine {
         renderAhead?.setBuffer(frames: frames, seconds: session.ioBufferDuration)
         health.renderCores = useAllCores ? 1 + (renderWorkers?.workerCount ?? 0) : 1
         health.renderSpread = isSpreading
-        health.requestedBufferFrames = monitoringBufferFrames ?? preferredBufferFrames
+        health.requestedBufferFrames = preferredBufferFrames
         health.renderOverruns = overruns
         health.dspLoad = Double(dspLoadAverage)
         health.dspPeak = Double(dspLoadPeak)
@@ -1589,8 +1575,8 @@ final class AudioEngine {
         immersivePans = panFor
 
         // Input monitoring (Model/InputMonitoring.swift). With Low Latency Mode on, a live MIDI
-        // instrument and heard audio input get the short buffer and TUNE its live path; no
-        // plug-in is ever bypassed for its delay.
+        // instrument and heard audio input use the appropriate TUNE/PITCHLINE live paths;
+        // neither the chosen I/O buffer nor plug-in bypass states change.
         let monitoredIndices = project.tracks.indices.filter { i in
             let t = project.tracks[i]
             return InputMonitoring.wantsInput(isAudio: t.kind == .audio, mode: t.monitor, armed: t.recordArmed,
