@@ -763,6 +763,9 @@ typedef struct DAWOversampler {
     float *up, *down;
     long upIndex, downIndex;
 } DAWOversampler;
+/// Cassette nonlinear tape stage alone at 4x; pre/de-emphasis stay at their original 2x.
+void daw_tape_4x(daw_biquad *pre, daw_biquad *de, DAWOversampler *os, float *oneSample,
+                 const float *drive, const float *headroom, float *x2, long frames);
 /// RATE for one channel: anti-alias, the clock (the last six samples it took, h5 newest; its
 /// phase; the input before; jitter's generator and the period it drew), reconstruction.
 typedef struct DAWSSResampler {
