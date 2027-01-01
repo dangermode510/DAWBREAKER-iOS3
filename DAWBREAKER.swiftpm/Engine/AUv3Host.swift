@@ -517,8 +517,10 @@ final class AUv3Unit: SidechainReceiver {
     private func observeParameters(_ unit: AUAudioUnit) {
         guard parameterObservationEnabled else { return }
         let signal = treeChanged
+        let work = AUv3ObserverPump.shared.work
         parameterTreeObservation = unit.observe(\.parameterTree, options: []) { _, _ in
             signal.store(true, ordering: .releasing)
+            work.publish()
         }
         installParameterObservers(unit.parameterTree)
         AUv3ObserverPump.shared.register(self)
@@ -543,7 +545,8 @@ final class AUv3Unit: SidechainReceiver {
             }
         }
         collect(tree.children)
-        let batch = AUv3ParameterChanges(writable: writable, serial: AUv3ObserverPump.shared.serial)
+        let batch = AUv3ParameterChanges(writable: writable, serial: AUv3ObserverPump.shared.serial,
+                                        work: AUv3ObserverPump.shared.work)
         observedParameterTree = tree
         parameterChanges = batch
         parameterToken = tree.token(byAddingParameterObserver: { address, _ in
@@ -577,7 +580,7 @@ final class AUv3Unit: SidechainReceiver {
             installParameterObservers(audioUnit?.parameterTree)
             parameterTreeRevision &+= 1
             parameterTreeChanged?()
-            parametersMoved?(nil)
+            deliverMoves(nil)
         }
         return parameterChanges?.drain()
     }
@@ -980,6 +983,7 @@ final class AUv3EffectProcessor: AudioProcessor, SidechainReceiver {
 final class AUv3ObserverPump {
     static let shared = AUv3ObserverPump()
     let serial = ManagedAtomic<UInt64>(0)
+    let work = AUv3ObserverWork()
     private final class WeakUnit {
         weak var unit: AUv3Unit?
         init(_ unit: AUv3Unit) { self.unit = unit }
@@ -988,6 +992,7 @@ final class AUv3ObserverPump {
     private var timer: Timer?
     private var draining = false
     private var lastTouchOrder: UInt64 = 0
+    private var cleanupTicks = 0
 
     fileprivate func register(_ unit: AUv3Unit) {
         units[ObjectIdentifier(unit)] = WeakUnit(unit)
@@ -1009,11 +1014,19 @@ final class AUv3ObserverPump {
 
     func drain() {
         guard !draining else { return }
+        // Ordinary ownership explicitly unregisters. Also prune weak owners once
+        // per second to cover teardown without retaining a unit or polling idle
+        // plug-in parameter trees every display frame.
+        cleanupTicks += 1
+        if cleanupTicks >= 60 {
+            cleanupTicks = 0
+            units = units.filter { $0.value.unit != nil }
+            stopIfEmpty()
+        }
+        guard work.take() else { return }
         draining = true
         defer { draining = false }
         // Snapshot weak owners before invoking Session callbacks (which may change ownership).
-        units = units.filter { $0.value.unit != nil }
-        stopIfEmpty()
         let live = units.values.compactMap { $0.unit }
         var touches: [(unit: AUv3Unit, touch: AUv3ParameterChanges.Touch)] = []
         var moves: [(unit: AUv3Unit, moved: Set<AUParameterAddress>?)] = []
