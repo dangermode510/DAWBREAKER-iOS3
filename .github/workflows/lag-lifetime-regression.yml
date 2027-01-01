@@ -2,6 +2,17 @@ name: Display telemetry lifetime and nonblocking folder listing
 on:
   push:
     branches: [fix/telemetry-and-library-lag]
+  pull_request:
+    paths:
+      - 'DAWBREAKER.swiftpm/Audio/**'
+      - 'DAWBREAKER.swiftpm/Model/**'
+      - 'DAWBREAKER.swiftpm/UI/**'
+      - 'tools/lag-lifetime/**'
+      - 'tools/lagfinder/**'
+      - 'tools/libraryaccordion/**'
+      - 'tools/nativeuidiagnostic/**'
+      - 'tools/frame/**'
+      - '.github/workflows/lag-lifetime-regression.yml'
   workflow_dispatch:
 permissions:
   contents: read

@@ -2,6 +2,14 @@ name: Sequencer controls regression
 on:
   push:
     branches: [simplify-sequencer-controls]
+  pull_request:
+    paths:
+      - 'DAWBREAKER.swiftpm/Editors/**'
+      - 'DAWBREAKER.swiftpm/Model/**'
+      - 'DAWBREAKER.swiftpm/Tests/BeatSequencerSelfTest.swift'
+      - 'tools/beatseq/**'
+      - 'tools/stepinput/**'
+      - '.github/workflows/sequencer-controls-regression.yml'
   workflow_dispatch:
 permissions:
   contents: read

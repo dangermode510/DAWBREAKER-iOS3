@@ -2,6 +2,17 @@ name: Track DSP idle-work and exact-output regression
 on:
   push:
     branches: [fix/track-dsp-idle-work]
+  pull_request:
+    paths:
+      - 'DAWBREAKER.swiftpm/Audio/**'
+      - 'DAWBREAKER.swiftpm/Model/**'
+      - 'tools/track-dsp/**'
+      - 'tools/rollfocus/**'
+      - 'tools/midipreview/**'
+      - 'tools/transport-timing/**'
+      - 'tools/perf/**'
+      - 'tools/masterpitch/**'
+      - '.github/workflows/track-dsp-regression.yml'
   workflow_dispatch:
 permissions:
   contents: read

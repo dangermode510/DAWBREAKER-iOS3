@@ -2,6 +2,16 @@ name: Clip trim grabber regression
 on:
   push:
     branches: [clip-trim-cycle-grips, fix/multi-selected-midi-trims]
+  pull_request:
+    paths:
+      - 'DAWBREAKER.swiftpm/Model/**'
+      - 'DAWBREAKER.swiftpm/UI/Tracks*.swift'
+      - 'tools/cliptrim/**'
+      - 'tools/timeline/**'
+      - 'tools/cycle/**'
+      - 'tools/cursor/**'
+      - 'tools/clipgain/**'
+      - '.github/workflows/clip-trim-grabbers-regression.yml'
   workflow_dispatch:
 permissions:
   contents: read
