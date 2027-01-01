@@ -322,6 +322,36 @@ enum MIDIKeyboardSelfTest {
               && pass.beginsWritePass(lap: 9, start: 1, lastStart: 12, cycling: true)
               && !pass.beginsWritePass(lap: 9, start: 0, lastStart: 1, cycling: true),
               "R CYCLE RECORD: out-of-order releases and controller-first new passes do not create duplicate takes")
+        // Quiet non-target players must not enqueue boundary or panic events during
+        // another track's take. A fresh take's count-in must not wrap into the
+        // previous run even if the global lap counter is already nonzero.
+        let quiet = MidiTrackPlayer()
+        let fpb = 24_000.0
+        for lap in UInt32(91)..<UInt32(112) {
+            let h = HostTiming(tempo: 120, beat: 0, playing: true, recording: true, sampleRate: 48_000,
+                               valid: true, frame: 0, run: 8, lap: lap, captureCycleStartBeat: 0,
+                               captureCycleEndBeat: 16, captureCycleRunLap: 91)
+            _ = quiet.process(frames: 256, host: h, plan: .empty, incoming: inbox, incomingCount: 0, out: out, capacity: 128)
+        }
+        var quietEvents = 0
+        quiet.recordRing.drain { _ in quietEvents += 1 }
+        check(quietEvents == 0, "R CYCLE RECORD: unrelated silent tracks create no markers or takes")
+        var countIn = HostTiming(tempo: 120, beat: 7.5, playing: true, recording: true, sampleRate: 48_000,
+                                 valid: true, recordFromBeat: 8, frame: 180_000, run: 9, lap: 91,
+                                 liveShiftBeats: 0.125, midiInputShiftBeats: 0.125,
+                                 captureCycleStartBeat: 8, captureCycleEndBeat: 24, captureCycleRunLap: 91)
+        let count = countIn.midiRecordPosition(frame: 0, framesPerBeat: fpb)
+        check(count.lap == 91 && count.beat == 7.25, "R CYCLE RECORD: count-in stays before the first lap")
+        countIn.beat = 8
+        let first = countIn.midiRecordPosition(frame: 0, framesPerBeat: fpb)
+        check(first.lap == 91 && first.beat == 7.75, "R CYCLE RECORD: first raw cycle start never wraps a new take")
+        // Same completion helper used on Stop. A held note stays at its exact
+        // unquantized start; stopping and a boundary use their real end.
+        let stopping = MIDIRecordOpen(pitch: 63, beat: 15.5, velocity: 100, channel: 0, voice: nil)
+        let stopped = stopping.completedBounds(quantizedStart: 15.5, rawEnd: 15.8, cycleEnd: 16)
+        let crossedStop = stopping.completedBounds(quantizedStart: 15.5, rawEnd: 16, cycleEnd: 16, forcedBoundary: true)
+        check(stopped.start == 15.5 && abs(stopped.end - 15.8) < 1e-9 && crossedStop.start == 15.5 && crossedStop.end == 16,
+              "R CYCLE RECORD: abrupt stop and post-wrap stop preserve the actual final note duration")
         // Quantization must not move a late, already-voiced chord to the next pass.
         let open = MIDIRecordOpen(pitch: 60, beat: 15.98, velocity: 100, channel: 0, voice: nil)
         let clipped = open.completedBounds(quantizedStart: 16, rawEnd: 16, cycleEnd: 16, forcedBoundary: true)

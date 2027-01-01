@@ -172,6 +172,21 @@ enum ProjectRecallSelfTest {
         check(!decodes(corruptTape), "R PROJECT RECALL: duplicate region identities across distinct tracks refused")
         second.regions[0].id = UUID(); corruptTape.tracks[1] = second
         check(decodes(corruptTape), "R PROJECT RECALL: unique cross-track regions remain decodable")
+        // A late chord can legitimately end less than one editing tick after
+        // its attack. The actual native ProjectStore must keep both positions.
+        let shortOpen = MIDIRecordOpen(pitch: 60, beat: 15.999, velocity: 100, channel: 0, voice: nil)
+        let bounds = shortOpen.completedBounds(quantizedStart: shortOpen.beat, rawEnd: 16, cycleEnd: 16, forcedBoundary: true)
+        let short = MidiNote(pitch: 60, startBeats: bounds.start, lengthBeats: bounds.end - bounds.start, velocity: 100)
+        var edgeRegion = Region(kind: .midi, name: "Cycle Edge", startBeats: 0, lengthBeats: 16)
+        edgeRegion.notes = [short]
+        var edgeTrack = Track(name: "Cycle Edge Keys", kind: .midi); edgeTrack.regions = [edgeRegion]
+        var edgeTape = Project(); edgeTape.name = "Cycle Edge"; edgeTape.tracks = [edgeTrack]
+        do {
+            try probeStore.save(edgeTape)
+            let opened = try probeStore.load(probeStore.url(for: edgeTape))
+            check(opened.tracks.first?.regions.first?.notes.first == short,
+                  "R PROJECT RECALL: sub-minimum recorded cycle-edge note survives real save and reopen")
+        } catch { check(false, "R PROJECT RECALL: cycle-edge note save failed: \(error)") }
         let dangling = probe.appendingPathComponent("Denied.dawbreaker")
         do {
             try fm.createSymbolicLink(at: dangling, withDestinationURL: folder.appendingPathComponent("not-created.dawbreaker"))
