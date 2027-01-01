@@ -182,6 +182,7 @@ final class PhonographModule: FXModule {
 final class TapeCassetteModule: FXModule {
     enum I { static let input = 0, saturation = 1, wow = 2, flutter = 3, noise = 4, output = 5, type = 6, bypass = 7 }
     override var bypassIndex: Int? { I.bypass }
+    override var alignPanelBypassLatency: Bool { true }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.tapecassette", displayName: "TAPE CASSETTE", subtitle: "Cassette deck saturation",
         category: .saturation, searchTags: ["tape", "cassette", "lofi", "saturation", "wow", "flutter", "hiss", "warm"],
@@ -204,7 +205,13 @@ final class TapeCassetteModule: FXModule {
         dl.prepare(maxSeconds: 0.05, sampleRate: sampleRate); dr.prepare(maxSeconds: 0.05, sampleRate: sampleRate)
         flutterLP.setLowpass(frequency: 12, sampleRate: sampleRate)
     }
-    override func reset() { super.reset(); osL.reset(); osR.reset(); innerL.reset(); innerR.reset(); halfAlignL = 0; halfAlignR = 0; preEmph.reset(); deEmph.reset(); bump.reset(); lp.reset(); lp2.reset(); hp.reset(); hissF.reset(); dl.reset(); dr.reset() }
+    private func resetTapeWetState() {
+        osL.reset(); osR.reset(); innerL.reset(); innerR.reset(); halfAlignL = 0; halfAlignR = 0
+        preEmph.reset(); deEmph.reset(); bump.reset(); lp.reset(); lp2.reset(); hp.reset(); hissF.reset()
+        dl.reset(); dr.reset()
+    }
+    override func reset() { super.reset(); resetTapeWetState() }
+    override func resumeAlignedPanelFX() { resetTapeWetState() }
     override func update() {
         let fs = sampleRate, f2 = fs * 2
         let type = step(I.type)

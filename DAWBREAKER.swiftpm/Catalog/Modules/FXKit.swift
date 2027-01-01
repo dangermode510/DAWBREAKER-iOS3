@@ -15,6 +15,8 @@ import DAWNative
 class FXModule: ModuleBase {
     /// Index of the panel's BYPASS toggle in the descriptor, if it has one.
     var bypassIndex: Int? { nil }
+    /// Opt in only on the latency-audited Tape Cassette. Legacy panels retain their behavior.
+    var alignPanelBypassLatency: Bool { false }
     /// Published with the telemetry (ModuleTelemetry.readout).
     var readoutValue: Float = 0
 
@@ -24,6 +26,8 @@ class FXModule: ModuleBase {
     /// 0 = effect in, 1 = bypassed; glides per sample.
     private var bypassMix: Float = 0
     private var bypassStep: Float = 0.001
+    private var alignedDryL: SampleDelay?, alignedDryR: SampleDelay?
+    private var alignedAsleep = false, warmBypassFrames = 0
 
     deinit { dryL?.deallocate(); dryR?.deallocate() }
 
@@ -36,6 +40,12 @@ class FXModule: ModuleBase {
             dryCapacity = cap
         }
         bypassStep = Float(1 / (0.025 * sampleRate))   // 25 ms crossfade
+        if alignPanelBypassLatency {
+            alignedDryL = SampleDelay(delaySamples: latencySamples)
+            alignedDryR = SampleDelay(delaySamples: latencySamples)
+        } else {
+            alignedDryL = nil; alignedDryR = nil
+        }
         prepareFX()
     }
 
@@ -43,9 +53,95 @@ class FXModule: ModuleBase {
     func prepareFX() {}
     /// Audio thread: process the block in place (the effect, fully wet).
     func renderFX(_ b: StereoBlock) {}
+    /// An explicitly latency-aligned panel can sleep its wet kernel while fully bypassed.
+    /// Its owner resets only wet state, never the dry delay, before fading the kernel back in.
+    func resumeAlignedPanelFX() {}
+
+    override func reset() {
+        super.reset()
+        guard alignPanelBypassLatency else { return }
+        alignedDryL?.reset(); alignedDryR?.reset()
+        alignedAsleep = false; warmBypassFrames = 0
+        // A saved bypass starts as delayed dry instead of briefly sounding its effect.
+        bypassMix = bypassIndex.map { on($0) ? 1 : 0 } ?? 0
+    }
+
+    private func renderLatencyAlignedPanel(_ b: StereoBlock, target: Float, delayL: SampleDelay, delayR: SampleDelay,
+                                           dl: UnsafeMutablePointer<Float>, dr: UnsafeMutablePointer<Float>) {
+        // Delay always advances so switching the panel on/off never reorders dry samples.
+        let n = min(b.frames, dryCapacity)
+        // While fully active, only the last ring-capacity samples can be needed by a
+        // future bypass fade. For a long block these overwrite the entire ring, so
+        // physical write position may differ but all relative read ages are identical.
+        // For blocks smaller than the ring, advance normally. No full-block dry copy.
+        if target == 0 && bypassMix == 0 && warmBypassFrames == 0 && !alignedAsleep {
+            let keep = min(n, delayL.delay + 1)
+            let offset = n - keep
+            delayL.process(input: b.left + offset, output: dl, frames: keep)
+            delayR.process(input: b.right + offset, output: dr, frames: keep)
+            renderFX(b)
+            return
+        }
+        delayL.process(input: b.left, output: dl, frames: n)
+        delayR.process(input: b.right, output: dr, frames: n)
+        if target >= 1 && bypassMix >= 1 {
+            b.left.update(from: dl, count: n); b.right.update(from: dr, count: n)
+            gainReductionDB = 0; readoutValue = 0; alignedAsleep = true; warmBypassFrames = 0
+            return
+        }
+        if alignedAsleep {
+            // The expensive wet kernel has slept, so its old samples would be stale.
+            // Prime it at unity dry for one reported latency before the existing 25 ms fade.
+            alignedAsleep = false; resumeAlignedPanelFX()
+            warmBypassFrames = latencySamples
+        }
+        // During fade-out, stop processing at the exact sample where the ramp reaches dry.
+        // Rendering an unused wet tail would advance tape modulation/noise by a number of
+        // hidden samples determined by callback partitioning, then resume a different sound.
+        var wetFrames = n
+        if target >= 1 {
+            var predicted = bypassMix
+            wetFrames = 0
+            while wetFrames < n && predicted < 1 {
+                predicted = min(1, predicted + bypassStep)
+                wetFrames += 1
+            }
+        }
+        if wetFrames > 0 {
+            renderFX(StereoBlock(left: b.left, right: b.right, frames: wetFrames))
+        }
+        if target == 0 && bypassMix == 0 && warmBypassFrames == 0 { return }
+        var m = bypassMix
+        for i in 0..<n {
+            if warmBypassFrames > 0 {
+                warmBypassFrames -= 1; m = 1
+            } else {
+                m = m < target ? min(target, m + bypassStep) : max(target, m - bypassStep)
+            }
+            // Exact delayed dry at the endpoint, not a subtract/add of the wet output.
+            if m >= 1 { b.left[i] = dl[i]; b.right[i] = dr[i] }
+            else if m > 0 {
+                b.left[i] += (dl[i] - b.left[i]) * m
+                b.right[i] += (dr[i] - b.right[i]) * m
+            }
+        }
+        bypassMix = m
+        if m >= 1 {
+            gainReductionDB = 0
+            // During a resume prime m is also 1, but target is wet. Do not sleep/reset
+            // that state: small callbacks must advance the entire prime then fade.
+            if target >= 1 {
+                readoutValue = 0; alignedAsleep = true; warmBypassFrames = 0
+            }
+        }
+    }
 
     final override func render(_ b: StereoBlock) {
         let target: Float = bypassIndex.map { on($0) ? 1 : 0 } ?? 0
+        if let al = alignedDryL, let ar = alignedDryR, let dl = dryL, let dr = dryR {
+            renderLatencyAlignedPanel(b, target: target, delayL: al, delayR: ar, dl: dl, dr: dr)
+            return
+        }
         if target >= 1 && bypassMix >= 1 { gainReductionDB = 0; readoutValue = 0; return }
         let n = min(b.frames, dryCapacity)
         let fading = bypassMix != target || target > 0
