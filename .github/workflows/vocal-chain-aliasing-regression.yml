@@ -1,0 +1,42 @@
+name: Vocal chain aliasing regression
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'DAWBREAKER.swiftpm/Engine/**'
+      - 'DAWBREAKER.swiftpm/Catalog/Modules/**'
+      - 'DAWBREAKER.swiftpm/Native/**'
+      - 'tools/vocalchains/**'
+      - 'tools/plugindsp/**'
+      - 'tools/knobtaper/**'
+      - '.github/workflows/vocal-chain-aliasing-regression.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  synthetic-chain-smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Prepare deterministic numeric analysis
+        run: |
+          python3 -m venv "$RUNNER_TEMP/vocal-audit-python"
+          "$RUNNER_TEMP/vocal-audit-python/bin/python" -m pip install numpy==2.3.5 scipy==1.17.0
+          "$RUNNER_TEMP/vocal-audit-python/bin/python" tools/vocalchains/audit.py --selftest
+      - name: Build actual stock and module renderers
+        run: sh tools/vocalchains/build.sh "$RUNNER_TEMP/vocal-audit-workers"
+      - name: Render six and ten in both orders (synthetic audio only)
+        run: |
+          py="$RUNNER_TEMP/vocal-audit-python/bin/python"
+          report="$RUNNER_TEMP/vocal-synthetic-report.jsonl"
+          "$py" tools/vocalchains/audit.py --build "$RUNNER_TEMP/vocal-audit-workers" --synthetic-only --output "$report" --rates 48000 --levels -18 --blocks 64 --limit 1 --source-commit "$(git rev-parse HEAD)"
+          "$py" tools/vocalchains/summarize.py "$report" --top 0 > "$RUNNER_TEMP/vocal-summary.txt"
+          cat "$RUNNER_TEMP/vocal-summary.txt"
+          "$py" - "$RUNNER_TEMP/vocal-summary.txt" <<'PY'
+          import json, sys
+          summary, _ = json.JSONDecoder().raw_decode(open(sys.argv[1]).read())
+          assert summary["complete"] and summary["final_rows"] == 4 and summary["duplicate_rows"] == 0, summary
+          PY
