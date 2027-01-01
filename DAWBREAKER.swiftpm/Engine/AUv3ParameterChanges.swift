@@ -52,8 +52,8 @@ final class AUv3ParameterChanges: @unchecked Sendable {
 
     func recordMove(_ address: UInt64) {
         guard let i = index(address) else { return }
-        _ = words[i / 64].loadThenBitwiseOr(UInt64(1) << (i % 64), ordering: .relaxed)
-        _ = pending.loadThenBitwiseOr(1, ordering: .releasing)
+        _ = words[i / 64].loadThenBitwiseOr(with: UInt64(1) << (i % 64), ordering: .relaxed)
+        _ = pending.loadThenBitwiseOr(with: 1, ordering: .releasing)
         work.publish()
     }
 
@@ -69,7 +69,7 @@ final class AUv3ParameterChanges: @unchecked Sendable {
             if attempt.exchanged { break }
             prior = attempt.original
         }
-        _ = pending.loadThenBitwiseOr(2, ordering: .releasing)
+        _ = pending.loadThenBitwiseOr(with: 2, ordering: .releasing)
         work.publish()
     }
 
