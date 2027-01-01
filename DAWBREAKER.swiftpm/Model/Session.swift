@@ -372,6 +372,7 @@ final class Session: ObservableObject {
     /// this pass (Replace keeps them; a new cycle pass starts a fresh set).
     var takeStartBeat: Double = 0
     var lastRecordedBeat: Double = -Double.infinity
+    var midiCycleRecordPass = MIDICycleRecordPass()
     var passNoteIDs = Set<UUID>()
     /// Recorded controllers (Model/MidiControls.swift): each one's last move written in this pass
     /// (song beats). Replace clears what an earlier pass left between two moves.

@@ -295,6 +295,7 @@ extension Session {
         takeStartBeat = start
         midiTakeTrackID = project.track(id)?.kind == .midi ? id : nil
         lastRecordedBeat = -Double.infinity
+        midiCycleRecordPass = MIDICycleRecordPass()
         passNoteIDs.removeAll()
         passControlLast.removeAll()
         punchTakeRegions.removeAll()
@@ -462,6 +463,25 @@ extension Session {
         let punch = project.transport.punchEnabled, punchOut = project.transport.punchOutBeats
         let grid = inputQuantizeGrid
         ring.drain { item in
+            if let lap = item.cycleLap, let previous = midiCycleRecordPass.observe(lap) {
+                // A boundary item normally reaches us in a quiet block before
+                // any new-pass note. Every ordinary event also carries the lap
+                // so a lost boundary item cannot make the previous chord short.
+                // Model locators can be fractional frames. Don't accidentally
+                // grow the clip to another bar from half-sample render rounding.
+                let boundary = item.cycleBoundary ? min(item.beat, project.transport.loopEndBeats) : project.transport.loopEndBeats
+                for open in openRecordNotes.values {
+                    let start = InputQuantize.start(open.beat, grid: grid)
+                    let bounds = open.completedBounds(quantizedStart: start, rawEnd: boundary,
+                                                       cycleEnd: boundary, forcedBoundary: true)
+                    writeRecordedNote(trackID: id, pitch: open.pitch, start: bounds.start, end: bounds.end,
+                                      velocity: open.velocity, channel: open.channel, on: open.voice,
+                                      off: open.voice?.noteOff(), cycleLap: previous)
+                    changed = true
+                }
+                openRecordNotes.removeAll()
+            }
+            if item.cycleBoundary { return }
             let key = item.noteKey
             switch item.status & 0xF0 {
             case 0x90 where item.data2 > 0:
@@ -470,16 +490,18 @@ extension Session {
             case 0x80, 0x90:
                 guard let open = openRecordNotes.removeValue(forKey: key) else { return }
                 let start = InputQuantize.start(open.beat, grid: grid)
-                var end = max(item.beat + start - open.beat, start + MidiNote.minimumLengthBeats)
-                if punch { end = PunchRange.clippedEnd(start: start, end: end, punchOut: punchOut, minimumLength: MidiNote.minimumLengthBeats) }
-                writeRecordedNote(trackID: id, pitch: open.pitch, start: start, end: end, velocity: open.velocity,
-                                  channel: open.channel, on: open.voice, off: item.voice)
+                let cycleEnd = item.cycleLap != nil ? project.transport.loopEndBeats : nil
+                let bounds = open.completedBounds(quantizedStart: start, rawEnd: item.beat, cycleEnd: cycleEnd)
+                var end = bounds.end
+                if punch { end = PunchRange.clippedEnd(start: bounds.start, end: end, punchOut: punchOut, minimumLength: MidiNote.minimumLengthBeats) }
+                writeRecordedNote(trackID: id, pitch: open.pitch, start: bounds.start, end: end, velocity: open.velocity,
+                                  channel: open.channel, on: open.voice, off: item.voice, cycleLap: item.cycleLap)
                 changed = true
             default:
                 let c = item.voice.flatMap { MidiControl.from(voice: $0, beat: item.beat) }
                     ?? MidiControl.from(status: item.status, data1: item.data1, data2: item.data2, beat: item.beat)
                 guard let c else { return }
-                writeRecordedControl(trackID: id, c)
+                writeRecordedControl(trackID: id, c, cycleLap: item.cycleLap)
                 changed = true
             }
         }
@@ -497,23 +519,30 @@ extension Session {
         let tr = project.transport
         let grid = inputQuantizeGrid
         for open in openRecordNotes.values {
-            let start = InputQuantize.start(open.beat, grid: grid)
-            var end = start + 1
+            let quantized = InputQuantize.start(open.beat, grid: grid)
+            var start = quantized, end = quantized + 1
+            if tr.loopEnabled, !tr.punchEnabled, let lap = midiCycleRecordPass.captureLap {
+                // Stop can land before the next MIDI callback or record-loop
+                // tick. Close against the heard playhead, never a wrapped
+                // earlier beat or an invented extra bar.
+                let heard = engine.publishedTransport.alignedForDisplay()
+                let passedBoundary = heard.lap != lap
+                let release = passedBoundary ? tr.loopEndBeats : max(open.beat, atBeat ?? heard.positionBeats)
+                let bounds = open.completedBounds(quantizedStart: quantized, rawEnd: release,
+                                                   cycleEnd: tr.loopEndBeats, forcedBoundary: passedBoundary)
+                start = bounds.start; end = bounds.end
+            }
             if tr.punchEnabled { end = PunchRange.clippedEnd(start: start, end: end, punchOut: tr.punchOutBeats, minimumLength: MidiNote.minimumLengthBeats) }
             writeRecordedNote(trackID: id, pitch: open.pitch, start: start, end: end, velocity: open.velocity,
-                              channel: open.channel, on: open.voice, off: open.voice?.noteOff())
+                              channel: open.channel, on: open.voice, off: open.voice?.noteOff(), cycleLap: midiCycleRecordPass.captureLap)
         }
         openRecordNotes.removeAll()
         structureVersion += 1; engine.apply(project)
     }
 
-    private func writeRecordedNote(trackID: UUID, pitch: Int, start: Double, end: Double, velocity: Int,
-                                   channel: UInt8 = 0, on: UMPVoice? = nil, off: UMPVoice? = nil) {
-        // Settings › App › Recording › Overlapping MIDI Recordings (Cycle on / Cycle off).
-        let cycling = project.transport.loopEnabled
-        let mode = cycling ? AppSettings.shared.overlapCycleOn : AppSettings.shared.overlapCycleOff
-        // A cycle pass starts again when a note lands well before the last one (the playhead wrapped).
-        if cycling && start < lastRecordedBeat - 0.25 {
+    private func beginMIDIWritePassIfNeeded(trackID: UUID, start: Double, mode: MIDIOverlapMode,
+                                            cycling: Bool, cycleLap: UInt32?) {
+        if midiCycleRecordPass.beginsWritePass(lap: cycleLap, start: start, lastStart: lastRecordedBeat, cycling: cycling) {
             passNoteIDs.removeAll()
             passControlLast.removeAll()
             if mode == .newRegion { recordRegionID = nil }
@@ -530,6 +559,13 @@ extension Session {
         } else {
             lastRecordedBeat = max(lastRecordedBeat, start)
         }
+    }
+
+    private func writeRecordedNote(trackID: UUID, pitch: Int, start: Double, end: Double, velocity: Int,
+                                   channel: UInt8 = 0, on: UMPVoice? = nil, off: UMPVoice? = nil, cycleLap: UInt32? = nil) {
+        let cycling = project.transport.loopEnabled
+        let mode = cycling ? AppSettings.shared.overlapCycleOn : AppSettings.shared.overlapCycleOff
+        beginMIDIWritePassIfNeeded(trackID: trackID, start: start, mode: mode, cycling: cycling, cycleLap: cycleLap)
         guard let rid = takeRegion(trackID: trackID, start: start, mode: mode, cycling: cycling) else { return }
         // Read everything from `self` BEFORE the in-place update: touching `project` (beatsPerBar
         // reads it) inside its own mutation is a Swift exclusivity violation and aborts the app.
@@ -592,12 +628,14 @@ extension Session {
     /// One recorded controller move (`c.beat` in song beats) into the take's region. Replace: the
     /// same controller's moves an earlier pass left since this pass's last move (or the pass
     /// start) go, so a re-recorded pedal isn't doubled with the old one.
-    private func writeRecordedControl(trackID: UUID, _ c: MidiControl) {
+    private func writeRecordedControl(trackID: UUID, _ c: MidiControl, cycleLap: UInt32? = nil) {
         let cycling = project.transport.loopEnabled
         let mode = cycling ? AppSettings.shared.overlapCycleOn : AppSettings.shared.overlapCycleOff
-        // The playhead wrapped (cycle): every controller starts a fresh pass. Regions follow the
-        // notes' passes (`writeRecordedNote`).
-        if let last = passControlLast[c.addressKey], c.beat < last - 0.25 { passControlLast.removeAll() }
+        // An actual new audible lap starts the same pass for controls and notes.
+        // Legacy sources without explicit lap metadata retain their old path.
+        if cycleLap != nil {
+            beginMIDIWritePassIfNeeded(trackID: trackID, start: c.beat, mode: mode, cycling: cycling, cycleLap: cycleLap)
+        } else if let last = passControlLast[c.addressKey], c.beat < last - 0.25 { passControlLast.removeAll() }
         guard let rid = takeRegion(trackID: trackID, start: c.beat, mode: mode, cycling: cycling) else { return }
         let beatsPerBar = self.beatsPerBar
         let replaceFrom = project.transport.punchEnabled ? project.transport.punchInBeats

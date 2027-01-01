@@ -164,6 +164,17 @@ nativeNote.setRecordedVoice(on: nativeOn, off: nativeOff)
 let nativeControls = [MidiControl.from(voice: nativeBend, beat: 0.25)!, MidiControl.from(voice: nativeAssignable, beat: 0.5)!]
 let nativeRegion = Region(notes:[nativeNote], controls:nativeControls, midiTakes:[MidiRegionTake(notes:[nativeNote],controls:nativeControls)])
 check(!invalid([Track(regions:[nativeRegion])], [clip]), "real project validator accepts 16-bit native notes and 32-bit per-note controls in region and take")
+let shortOpen = MIDIRecordOpen(pitch: 60, beat: 15.999, velocity: Int(nativeOn.projection.2), channel: nativeOn.channel, voice: nativeOn)
+let shortBounds = shortOpen.completedBounds(quantizedStart: shortOpen.beat, rawEnd: 16, cycleEnd: 16, forcedBoundary: true)
+var short = MidiNote(pitch: shortOpen.pitch, startBeats: shortBounds.start, lengthBeats: shortBounds.end - shortBounds.start, velocity: shortOpen.velocity)
+short.setRecordedVoice(on: nativeOn, off: nativeOff)
+let edgeRegion = Region(startBeats:0,lengthBeats:16,notes:[short])
+check(!invalid([Track(regions:[edgeRegion])],[]), "validator accepts exact sub-minimum recorded note at cycle end")
+let edgePath = root.appendingPathComponent("cycle-edge-note.json")
+try JSONEncoder().encode(short).write(to: edgePath)
+let edgeOpened = try JSONDecoder().decode(MidiNote.self, from: Data(contentsOf:edgePath))
+check(edgeOpened == short, "cycle edge short note survives JSON disk roundtrip with exact onset, duration and native words")
+
 var malformedControl = nativeControls[0]; malformedControl.umpWord1 = nil
 check(invalid([Track(regions:[Region(controls:[malformedControl])])],[clip]), "incomplete native control payload cannot bypass legacy value range")
 malformedControl = nativeControls[1]; malformedControl.controller = Int.max

@@ -16,6 +16,7 @@ enum MIDIKeyboardSelfTest {
         player(check)
         rapidLiveNoteOrder(check)
         captureAndPlaybackClock(check)
+        compensatedCycleRecording(check)
     }
 
     /// A physical down/up or retrigger can be batched at one sample offset when the
@@ -171,6 +172,190 @@ enum MIDIKeyboardSelfTest {
                 }
             }
         }
+    }
+
+    /// Live typing and Play Surface events arrive on the render clock, even when the
+    /// preceding lap is still audible. The real player/record ring, model pass state,
+    /// and recorded plan must preserve the final chord and the next lap's first chord.
+    private static func compensatedCycleRecording(_ check: (Bool, String) -> Void) {
+        let inbox = UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>.allocate(capacity: 8)
+        let out = UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>.allocate(capacity: 128)
+        defer { inbox.deallocate(); out.deallocate() }
+        for rate in [44100.0, 48000.0, 96000.0] {
+            for tempo in [71.3, 120.0, 193.0] {
+                let fpb = rate * 60 / tempo
+                for block in [64, 256, 511, 1024] {
+                    for cycleBars in [1, 4] {
+                        let startBeat = cycleBars == 1 ? 8.0 : 0
+                        let startFrame = Int64((startBeat * fpb).rounded())
+                        let endFrame = Int64(((startBeat + Double(cycleBars * 4)) * fpb).rounded())
+                        let span = endFrame - startFrame
+                        let actualStart = Double(startFrame) / fpb, actualEnd = Double(endFrame) / fpb
+                        for live in [false, true] {
+                            for pdc in [0, 2304] {
+                                for port in [MIDIPortIDs.onScreen, MIDIPortIDs.chordSurface] {
+                                    let hardware = Int64(rate * 0.003) + Int64(block)
+                                    let delay = hardware + Int64(pdc)
+                                    let baseLap: UInt32 = 19
+                                    let player = MidiTrackPlayer()
+                                    var lastRendered: Int64 = 0
+                                    func send(_ heardTime: Int64, _ notes: [Int], _ on: Bool) {
+                                        let renderTime = heardTime + delay
+                                        let local = renderTime % span
+                                        // Simulate an input arriving within the callback, and never
+                                        // let its sub-block straddle the actual render cycle end.
+                                        let offset = min(Int64(block - 1), local, max(0, renderTime - lastRendered))
+                                        let raw = startFrame + local - offset
+                                        var h = HostTiming(tempo: tempo, beat: Double(raw) / fpb,
+                                                           playing: true, recording: true, sampleRate: rate,
+                                                           valid: true, recordFromBeat: actualStart, frame: raw,
+                                                           clock: renderTime - offset, run: 7,
+                                                           lap: baseLap + UInt32(renderTime / span),
+                                                           liveShiftBeats: Double(pdc) / fpb,
+                                                           midiInputShiftBeats: Double(hardware) / fpb,
+                                                           captureCycleStartBeat: actualStart, captureCycleEndBeat: actualEnd,
+                                                           captureCycleRunLap: baseLap)
+                                        h = h.captureTiming(livePath: live, externalInput: true)
+                                        for (i, pitch) in notes.enumerated() {
+                                            inbox[i] = AUv3Unit.MIDIEventBytes(sampleOffset: Int32(offset), length: 3,
+                                                b0: on ? 0x90 : 0x80, b1: UInt8(pitch), b2: on ? 100 : 0, port: port)
+                                        }
+                                        let n = player.process(frames: Int(offset + 1), host: h, plan: .empty,
+                                                               incoming: inbox, incomingCount: notes.count, out: out, capacity: 128)
+                                        check(n == notes.count && (0..<n).allSatisfy { out[$0].sampleOffset == Int32(offset) },
+                                              "R CYCLE RECORD: audible input never moves or resets at the boundary")
+                                        lastRendered = renderTime + 1
+                                    }
+                                    let chord = [60, 64, 67]
+                                    let finalOn = Int64((Double((cycleBars - 1) * 4) * fpb).rounded())
+                                    for bar in 0..<(cycleBars - 1) {
+                                        let at = Int64((Double(bar * 4) * fpb).rounded())
+                                        send(at, chord, true); send(at + Int64(fpb), chord, false)
+                                    }
+                                    send(finalOn, chord, true)
+                                    send(span - Int64(fpb / 2), [64], false)
+                                    // This attack is physically played BEFORE the audible cycle ends
+                                    // but arrives AFTER the raw render has wrapped.
+                                    let late = span - max(1, delay / 2)
+                                    send(late, [72, 76], true)
+                                    // No MIDI input at the actual audible boundary. The open chord
+                                    // must be finalized there even if there is no later event.
+                                    send(span, [], false)
+                                    send(span + Int64(fpb / 8), [60, 67, 72, 76], false)
+                                    // Genuine next-lap attack including a reused pitch.
+                                    let nextOn = span + Int64(fpb / 4)
+                                    send(nextOn, chord, true)
+                                    send(nextOn + Int64(fpb / 2), chord, false)
+                                    var items: [BeatEventRing.Item] = []
+                                    player.recordRing.drain { items.append($0) }
+                                    let attacks = items.filter { !$0.cycleBoundary && $0.status & 0xF0 == 0x90 }
+                                    let marker = items.indices.filter { items[$0].cycleBoundary }
+                                    check(marker.count == 1 && items[marker[0]].cycleLap == baseLap + 1
+                                          && abs(items[marker[0]].beat - actualEnd) < 1e-9,
+                                          "R CYCLE RECORD: exactly one quiet audible-lap boundary")
+                                    let lateItems = attacks.filter { [72, 76].contains(Int($0.data1)) }
+                                    check(lateItems.count == 2 && lateItems.allSatisfy {
+                                        $0.cycleLap == baseLap && abs($0.beat * fpb - Double(startFrame + late)) < 1e-5
+                                    }, "R CYCLE RECORD: post-render-wrap attack stays in the prior audible lap")
+                                    let nextItems = attacks.filter { $0.cycleLap == baseLap + 1 }
+                                    check(nextItems.count == 3 && nextItems.allSatisfy {
+                                        abs($0.beat * fpb - Double(startFrame + nextOn - span)) < 1e-5
+                                    }, "R CYCLE RECORD: genuine post-audible-wrap attack stays in the new pass")
+
+                                    // Use the exact note completion and write-pass helpers called by
+                                    // Session+Record, including explicit lap rather than decreasing
+                                    // (possibly out-of-order) note onsets.
+                                    var pass = MIDICycleRecordPass(), open: [UInt32: MIDIRecordOpen] = [:]
+                                    var notes: [(lap: UInt32, note: MidiNote)] = []
+                                    var transitions = 0, lastStart = -Double.infinity
+                                    func write(_ o: MIDIRecordOpen, _ end: Double, _ lap: UInt32, boundary: Bool = false) {
+                                        let bounds = o.completedBounds(quantizedStart: o.beat, rawEnd: end,
+                                                                       cycleEnd: actualEnd, forcedBoundary: boundary)
+                                        if pass.beginsWritePass(lap: lap, start: bounds.start, lastStart: lastStart, cycling: true) {
+                                            transitions += 1; lastStart = bounds.start
+                                        } else { lastStart = max(lastStart, bounds.start) }
+                                        notes.append((lap, MidiNote(pitch: o.pitch, startBeats: bounds.start, lengthBeats: bounds.end - bounds.start, velocity: o.velocity)))
+                                    }
+                                    for item in items {
+                                        guard let lap = item.cycleLap else { check(false, "R CYCLE RECORD: missing pass"); continue }
+                                        if let prior = pass.observe(lap) {
+                                            for o in open.values { write(o, actualEnd, prior, boundary: true) }
+                                            open.removeAll()
+                                        }
+                                        if item.cycleBoundary { continue }
+                                        if item.status & 0xF0 == 0x90 && item.data2 > 0 {
+                                            open[item.noteKey] = MIDIRecordOpen(pitch: Int(item.data1), beat: item.beat, velocity: Int(item.data2), channel: 0, voice: item.voice)
+                                        } else if let o = open.removeValue(forKey: item.noteKey) { write(o, item.beat, lap) }
+                                    }
+                                    let previous = notes.filter { $0.lap == baseLap }.map { $0.note }
+                                    let next = notes.filter { $0.lap == baseLap + 1 }.map { $0.note }
+                                    check(transitions == 1 && open.isEmpty && previous.count == cycleBars * 3 + 2 && next.count == 3,
+                                          "R CYCLE RECORD: previous chord, reused pitch, and next pass stay separate exactly once")
+                                    let held = previous.filter { $0.pitch != 64 && $0.startBeats * fpb >= Double(startFrame + finalOn) - 0.01 }
+                                    check(held.count == 4 && held.allSatisfy { abs($0.endBeats - actualEnd) < 1e-9 && $0.lengthBeats > 0 },
+                                          "R CYCLE RECORD: held final chord clips at the true boundary, not one short tick")
+                                    check(previous.filter { [72,76].contains($0.pitch) }.allSatisfy {
+                                        abs($0.startBeats * fpb - Double(startFrame + late)) < 1e-5
+                                    }, "R CYCLE RECORD: preserve even sub-minimum boundary onset rather than rushing it")
+
+                                    // Actual playback plan of the previous pass: every saved onset
+                                    // lands on its recorded sample, including the final late chord.
+                                    var region = Region(kind: .midi, name: "CYCLE", startBeats: actualStart, lengthBeats: actualEnd - actualStart)
+                                    region.notes = previous.map { var n = $0; n.startBeats -= actualStart; return n }
+                                    let plan = MidiPlan.build(regions: [region])
+                                    let actual = plan.events.filter { $0.velocity > 0 }.map { MidiTrackPlayer.songFrame($0.beat, fpb) }.sorted()
+                                    let expected = previous.map { MidiTrackPlayer.songFrame($0.startBeats, fpb) }.sorted()
+                                    check(actual == expected, "R CYCLE RECORD: actual replay plan has all original onset samples")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // Overlap modes share pass bookkeeping: release order in one lap must
+        // not look like a wrap, and a silent boundary creates no new empty take.
+        var pass = MIDICycleRecordPass()
+        check(pass.observe(8) == nil && !pass.beginsWritePass(lap: 8, start: 12, lastStart: -.infinity, cycling: true)
+              && !pass.beginsWritePass(lap: 8, start: 4, lastStart: 12, cycling: true)
+              && pass.observe(9) == 8 && pass.observe(9) == nil
+              && pass.beginsWritePass(lap: 9, start: 1, lastStart: 12, cycling: true)
+              && !pass.beginsWritePass(lap: 9, start: 0, lastStart: 1, cycling: true),
+              "R CYCLE RECORD: out-of-order releases and controller-first new passes do not create duplicate takes")
+        // Quiet non-target players must not enqueue boundary or panic events during
+        // another track's take. A fresh take's count-in must not wrap into the
+        // previous run even if the global lap counter is already nonzero.
+        let quiet = MidiTrackPlayer()
+        let fpb = 24_000.0
+        for lap in UInt32(91)..<UInt32(112) {
+            let h = HostTiming(tempo: 120, beat: 0, playing: true, recording: true, sampleRate: 48_000,
+                               valid: true, frame: 0, run: 8, lap: lap, captureCycleStartBeat: 0,
+                               captureCycleEndBeat: 16, captureCycleRunLap: 91)
+            _ = quiet.process(frames: 256, host: h, plan: .empty, incoming: inbox, incomingCount: 0, out: out, capacity: 128)
+        }
+        var quietEvents = 0
+        quiet.recordRing.drain { _ in quietEvents += 1 }
+        check(quietEvents == 0, "R CYCLE RECORD: unrelated silent tracks create no markers or takes")
+        var countIn = HostTiming(tempo: 120, beat: 7.5, playing: true, recording: true, sampleRate: 48_000,
+                                 valid: true, recordFromBeat: 8, frame: 180_000, run: 9, lap: 91,
+                                 liveShiftBeats: 0.125, midiInputShiftBeats: 0.125,
+                                 captureCycleStartBeat: 8, captureCycleEndBeat: 24, captureCycleRunLap: 91)
+        let count = countIn.midiRecordPosition(frame: 0, framesPerBeat: fpb)
+        check(count.lap == 91 && count.beat == 7.25, "R CYCLE RECORD: count-in stays before the first lap")
+        countIn.beat = 8
+        let first = countIn.midiRecordPosition(frame: 0, framesPerBeat: fpb)
+        check(first.lap == 91 && first.beat == 7.75, "R CYCLE RECORD: first raw cycle start never wraps a new take")
+        // Same completion helper used on Stop. A held note stays at its exact
+        // unquantized start; stopping and a boundary use their real end.
+        let stopping = MIDIRecordOpen(pitch: 63, beat: 15.5, velocity: 100, channel: 0, voice: nil)
+        let stopped = stopping.completedBounds(quantizedStart: 15.5, rawEnd: 15.8, cycleEnd: 16)
+        let crossedStop = stopping.completedBounds(quantizedStart: 15.5, rawEnd: 16, cycleEnd: 16, forcedBoundary: true)
+        check(stopped.start == 15.5 && abs(stopped.end - 15.8) < 1e-9 && crossedStop.start == 15.5 && crossedStop.end == 16,
+              "R CYCLE RECORD: abrupt stop and post-wrap stop preserve the actual final note duration")
+        // Quantization must not move a late, already-voiced chord to the next pass.
+        let open = MIDIRecordOpen(pitch: 60, beat: 15.98, velocity: 100, channel: 0, voice: nil)
+        let clipped = open.completedBounds(quantizedStart: 16, rawEnd: 16, cycleEnd: 16, forcedBoundary: true)
+        check(clipped.start == 15.98 && clipped.end == 16, "R CYCLE RECORD: a quantized edge preserves its real in-pass attack")
     }
 
     // MARK: Routing
