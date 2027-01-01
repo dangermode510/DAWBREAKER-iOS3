@@ -12,6 +12,7 @@
 #pragma clang fp contract(off)
 
 #include "ExactTanh.h"
+#include "QSAARead.h"
 
 namespace {
 
@@ -21,6 +22,7 @@ template <typename T> inline T smax(T x, T y) noexcept { return y >= x ? y : x; 
 
 using daw::d2;
 using daw::f2v;
+using daw::qsaa::ReadPlan;
 
 /// QSHermite.at: 4-point, 3rd-order Hermite (one sample, or left and right side by side).
 template <typename F> inline F hermite(F xm, F x0, F x1, F x2, float t) noexcept {
@@ -40,6 +42,17 @@ inline float grainRead(const float *src, double position, long lo, long hi) noex
     const long i = long(position);
     const float fraction = float(position - double(i));
     return hermite(src[smin(smax(i - 1, lo), hi)], src[i], src[smin(i + 1, hi)], src[smin(i + 2, hi)], fraction);
+}
+
+// Optional ratio-dependent band-limited read, confined to the region. Existing Hermite
+// remains bit-identical at unity and slower speeds, including its original edge behavior.
+inline f2v antialiasRead(const ReadPlan &plan, const float *l, const float *r,
+                         double pos, long lo, long hi, f2v dry, int boundary=0) noexcept {
+    if (!plan.enabled()) return dry;
+    const auto aa = plan.read(l, r, pos, lo, hi, boundary);
+    const f2v wet{aa.l, aa.r};
+    if (plan.inputMix >= 1) return wet;
+    return dry + (wet - dry) * plan.inputMix;
 }
 
 /// QSEnvState.next: linear attack, exponential decay and release.
@@ -153,6 +166,16 @@ extern "C" long daw_qs_voice_run(const DAWQSStretch *sp, DAWQSVoiceState *vp, fl
     const bool filter24 = s.filterType == 1 || s.filterType == 3;
     float gl = s.gainLeft, gr = s.gainRight, level = s.level;
     long active = 1;
+    const bool grains = s.grainFrames > 0 && std::fabs(s.increment - s.timeSpeed) > 0.0001;
+    // A grain's local read-head speed is increment (drift/period + timeSpeed);
+    // direct tape reads advance by the product. Rate follows the real read head, not note label.
+    const double rate = grains ? s.increment : (s.tape ? s.increment * s.timeSpeed : s.timeSpeed);
+    const ReadPlan aa(rate);
+    const long readLo = smax(0L, smin(s.regionStart,last));
+    const long readHi = smax(readLo, smin(s.regionEnd - 1,last));
+    const long loopLo = smax(readLo, smin(s.loopStart,readHi));
+    const long loopHi = smax(loopLo, smin(s.loopEnd-(s.forwardLoop?1:0),readHi));
+    const int loopBoundary = s.forwardLoop ? (s.crossfade > 0 ? 0 : 1) : 2;
 
     for (long i = from; i < to; ++i) {
         // Envelopes.
@@ -168,7 +191,7 @@ extern "C" long daw_qs_voice_run(const DAWQSStretch *sp, DAWQSVoiceState *vp, fl
         if (s.melt) { melt = s.melt[i - from]; stillL = s.stillLeft[i - from]; stillR = s.stillRight[i - from]; }
         if (melt >= 1) {
             sl = stillL; sr = stillR;
-        } else if (s.grainFrames > 0 && std::fabs(s.increment - s.timeSpeed) > 0.0001) {
+        } else if (grains) {
             const double phaseA = v.grainPhase;
             const double phaseB = phaseA < 0.5 ? phaseA + 0.5 : phaseA - 0.5;
             const double drift = (s.increment - s.timeSpeed) * double(s.grainFrames) * v.dir;
@@ -176,16 +199,37 @@ extern "C" long daw_qs_voice_run(const DAWQSStretch *sp, DAWQSVoiceState *vp, fl
             const double pb = pos + drift * (phaseB - 0.5);
             const long lo = s.regionStart, hi = smin(s.regionEnd - 1, last);
             const float weight = s.grainWindow[smin(long(phaseA * double(s.grainWindowSize)), s.grainWindowSize - 1)];
-            sl = grainRead(L, pa, lo, hi) * weight + grainRead(L, pb, lo, hi) * (1 - weight);
-            sr = grainRead(R, pa, lo, hi) * weight + grainRead(R, pb, lo, hi) * (1 - weight);
+            if (aa.inputMix >= 1) {
+                const auto a = aa.read(L, R, pa, readLo, readHi), b = aa.read(L, R, pb, readLo, readHi);
+                sl = a.l * weight + b.l * (1 - weight);
+                sr = a.r * weight + b.r * (1 - weight);
+            } else if (!aa.enabled()) {
+                sl = grainRead(L, pa, lo, hi) * weight + grainRead(L, pb, lo, hi) * (1 - weight);
+                sr = grainRead(R, pa, lo, hi) * weight + grainRead(R, pb, lo, hi) * (1 - weight);
+            } else {
+                const f2v a = antialiasRead(aa, L, R, pa, readLo, readHi,
+                                            f2v{grainRead(L, pa, lo, hi), grainRead(R, pa, lo, hi)});
+                const f2v b = antialiasRead(aa, L, R, pb, readLo, readHi,
+                                            f2v{grainRead(L, pb, lo, hi), grainRead(R, pb, lo, hi)});
+                sl = a.x * weight + b.x * (1 - weight);
+                sr = a.y * weight + b.y * (1 - weight);
+            }
             v.grainPhase += 1 / double(s.grainFrames);
             if (v.grainPhase >= 1) v.grainPhase -= 1;
         } else {
             const long i0 = long(pos);
             const float frac = float(pos - double(i0));
             const long xm = clampIndex(i0 - 1, last), x0 = clampIndex(i0, last), x1 = clampIndex(i0 + 1, last), x2 = clampIndex(i0 + 2, last);
-            const f2v h = hermite(f2v{L[xm], R[xm]}, f2v{L[x0], R[x0]}, f2v{L[x1], R[x1]}, f2v{L[x2], R[x2]}, frac);
-            sl = h.x; sr = h.y;
+            const bool inLoop = s.looping && pos >= loopLo && (s.forwardLoop ? pos < double(loopHi)+1 : pos <= loopHi);
+            const long lo = inLoop ? loopLo : readLo, hi = inLoop ? loopHi : readHi;
+            const int boundary = inLoop ? loopBoundary : 0;
+            if (aa.inputMix >= 1) {
+                const auto h = aa.read(L, R, pos, lo, hi, boundary); sl = h.l; sr = h.r;
+            } else {
+                const f2v h = antialiasRead(aa, L, R, pos, lo, hi,
+                    hermite(f2v{L[xm], R[xm]}, f2v{L[x0], R[x0]}, f2v{L[x1], R[x1]}, f2v{L[x2], R[x2]}, frac), boundary);
+                sl = h.x; sr = h.y;
+            }
         }
         if (melt > 0 && melt < 1) {
             const float ma = s.equalPower ? sqrtf(1 - melt) : 1 - melt;
@@ -203,7 +247,8 @@ extern "C" long daw_qs_voice_run(const DAWQSStretch *sp, DAWQSVoiceState *vp, fl
                 const long j = long(back);
                 const float jf = float(back - double(j));
                 const long j0 = clampIndex(j - 1, last), j1 = clampIndex(j, last), j2 = clampIndex(j + 1, last), j3 = clampIndex(j + 2, last);
-                const f2v bh = hermite(f2v{L[j0], R[j0]}, f2v{L[j1], R[j1]}, f2v{L[j2], R[j2]}, f2v{L[j3], R[j3]}, jf);
+                const f2v bh = antialiasRead(aa, L, R, back, readLo, readHi,
+                    hermite(f2v{L[j0], R[j0]}, f2v{L[j1], R[j1]}, f2v{L[j2], R[j2]}, f2v{L[j3], R[j3]}, jf));
                 const float bl = bh.x, br = bh.y;
                 const float xa = s.equalPower ? sqrtf(smax(0.0f, 1 - t)) : 1 - t;
                 const float xb = s.equalPower ? sqrtf(smax(0.0f, t)) : t;
