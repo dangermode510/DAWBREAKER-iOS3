@@ -70,6 +70,7 @@ async function prismHUD(page, viewport) {
   const initial = await state();
   assert.equal(initial.bands.length, 1);
   assert.equal(initial.bands[0].s, 0, 'new band receives the first free patch slot');
+  assert.equal(initial.bands[0].q, 0.75, 'new band defaults to Q 0.75');
   await page.evaluate(s => __dbf.state(s), initial);
   const node = await painted('1');
   const grab = {x:node.x+4,y:node.y-3};

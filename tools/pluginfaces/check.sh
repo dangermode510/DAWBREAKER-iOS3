@@ -19,6 +19,7 @@ fail=0
 
 # 1
 python3 "$here/check_manifest.py" "$faces" || fail=1
+node "$here/prism_default_q.js" "$faces" || fail=1
 
 # 2
 node "$here/names.js" "$faces" | grep -vx "CONSOLE E" | sort > "$work/approved.txt"
