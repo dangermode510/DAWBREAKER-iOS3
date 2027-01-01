@@ -199,6 +199,15 @@ enum IOBufferPreference {
     static func duration(frames: Int, hardwareRate: Double) -> Double {
         Double(frames) / (hardwareRate.isFinite && hardwareRate > 0 ? hardwareRate : 48_000)
     }
+
+    /// Report negotiated hardware frames in the same domain as the user's request.
+    /// The engine's internal project-rate frame counts remain separate.
+    static func negotiatedFrames(duration: Double, hardwareRate: Double, projectRate: Double) -> Int {
+        let rate = hardwareRate.isFinite && hardwareRate > 0 ? hardwareRate : projectRate
+        let frames = duration * rate
+        guard frames.isFinite, frames >= 0, frames < Double(Int.max) else { return 0 }
+        return Int(frames.rounded())
+    }
 }
 
 enum LowLatency {
