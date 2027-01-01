@@ -75,6 +75,42 @@ extern "C" void daw_tape_2x(daw_biquad *pre, daw_biquad *de, const float *drive,
     *pre = p; *de = e;
 }
 
+// Extra 2x only around the Cassette's nonlinear flux transfer, preserving the 2x
+// pre/de-emphasis filters. The inner FIR is 23 samples late at the 2x rate. A single
+// additional 2x sample aligns the total 35-sample base-rate latency exactly.
+extern "C" void daw_tape_4x(daw_biquad *pre, daw_biquad *de, DAWOversampler *oversample,
+                            float *oneSample, const float *drive, const float *headroom,
+                            float *x2, long frames) {
+    daw_biquad p = *pre, e = *de;
+    DAWOversampler os = *oversample;
+    float previous = *oneSample;
+    // Keep the 4x buffer on the stack in bounded 256-base-frame chunks. The block
+    // FIR and contiguous shape loops let the compiler overlap independent taps.
+    float work[1024];
+    for (long done = 0; done < frames;) {
+        const long n = smin(256L, frames-done);
+        float *x = x2 + 2*done;
+        for (long j = 0; j < 2*n; ++j) x[j] = biquad(p, x[j]);
+        daw_os2x_upsample(os.coef, os.up, &os.upIndex, x, work, 2*n);
+        for (long i = 0; i < n; ++i) {
+            const float push = drive[done+i] / headroom[done+i];
+            const float scale = headroom[done+i] / drive[done+i];
+            for (long k = 4*i; k < 4*i+4; ++k) {
+                const float a = work[k] * push;
+                work[k] = tanhFast(a + 0.02f*a*a) * scale;
+            }
+        }
+        daw_os2x_downsample(os.coef, os.down, &os.downIndex, work, x, 2*n);
+        for (long j = 0; j < 2*n; ++j) {
+            const float y = x[j];
+            x[j] = biquad(e, previous);
+            previous = y;
+        }
+        done += n;
+    }
+    *pre = p; *de = e; *oversample = os; *oneSample = previous;
+}
+
 // DISTORTION's clipper: the op-amp's rails, then the diodes shifted by BIAS (silicon or LED).
 static inline float distortionShape(float v, float b, int hard) {
     const float knee = hard ? 0.6f : 1.7f;   // silicon vs LED forward voltage
