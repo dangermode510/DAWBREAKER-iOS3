@@ -531,6 +531,7 @@ final class AudioEngine {
     func recordRing(for trackID: UUID) -> BeatEventRing? { players[trackID]?.recordRing }
     /// Main thread. A piano roll audition on that MIDI track's own instrument (velocity 0 = off).
     func audition(trackID: UUID, pitch: Int, velocity: Int) { players[trackID]?.audition.push(pitch: pitch, velocity: velocity) }
+    func cancelAudition(trackID: UUID) { players[trackID]?.audition.cancel() }
     /// Main thread. Library › MIDI Files › Play: loop `clip` on that MIDI track's instrument (nil stops it).
     func previewMIDI(trackID: UUID, _ clip: MIDIPreviewClip?) { players[trackID]?.preview.set(clip) }
 
