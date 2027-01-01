@@ -186,15 +186,15 @@ LOCK	stock/PRISM EQ	natural phase default	e243df4244162e4b@-19.3 5153bd40a3035c0
 LOCK	stock/DOWNSHIFT	default	b8560a5d2d11c561@-6.8 cf1c5d35d0156a61@-5.9 60071272b1dc4c65@-4.8 cf4e1406c18a1162@-2.3 9ebf9a6ec921bb25@-inf 92125b66c1f33ee2@-5.8 3dc53023a880b793@-0.1
 LOCK	stock/DOWNSHIFT	low	cbdd5d248c9281d9@-5.7 f7a9a026536579a5@-4.7 4cb017795524edcd@-6.0 08b168a7590b9aac@-2.0 9ebf9a6ec921bb25@-inf 4da6d10c56a3ed5a@-6.0 0d24c21cc8ea1a0c@-0.5
 LOCK	stock/DOWNSHIFT	high	18c5c319af30a131@-9.1 cd6a26d555419285@-5.9 47dffc4cca41a601@-21.8 110082c4f9fe4eca@-4.3 9ebf9a6ec921bb25@-inf f3e21accac9658ea@-6.0 69b7ce44beafdd28@-3.6
-LOCK	stock/Q-SAMPLER	plain default	f0c3825bc99ea489@-5.3 1a422f3ba1879d85@5.4
-LOCK	stock/Q-SAMPLER	plain low	bff46cee0e8dcce3@-46.2 0a194f8edb7a2c73@-31.9
-LOCK	stock/Q-SAMPLER	plain high	2d87196995ee62f1@-9.3 8154eaef5dec383c@-4.5
-LOCK	stock/Q-SAMPLER	engaged default	8d25735c7c9efef2@-3.1 52a62499e193ff4d@6.1
-LOCK	stock/Q-SAMPLER	engaged low	8979ec9f799ba5e5@-49.8 71033ca40f10de3f@-35.5
-LOCK	stock/Q-SAMPLER	engaged high	6f906e7c9130b61a@0.6 a556fca0a6b79743@4.2
+LOCK	stock/Q-SAMPLER	plain default	d8fe2a77ae2b1012@-4.6 2bac0c13a9f18bf8@5.6
+LOCK	stock/Q-SAMPLER	plain low	bff46cee0e8dcce3@-46.2 36fd639069c72966@-31.9
+LOCK	stock/Q-SAMPLER	plain high	e62792fdf2e17b6f@-9.2 eb1a073ef8a6f0c6@-4.0
+LOCK	stock/Q-SAMPLER	engaged default	4dd9f7cd68107e79@-3.8 0a938e848ed13991@6.1
+LOCK	stock/Q-SAMPLER	engaged low	8979ec9f799ba5e5@-49.8 b6d2ccbd18c4a9e9@-35.5
+LOCK	stock/Q-SAMPLER	engaged high	7549fb1d09cf35d9@0.4 b342977e86baf0e4@4.2
 LOCK	rig/PRISM EQ	selftest	4902e39c83fb1302@-4.1
 LOCK	rig/DOWNSHIFT	selftest	2445a330a83efc23@-3.7
-LOCK	rig/Q-SAMPLER	selftest	c2499c133f826b0f@-3.1
+LOCK	rig/Q-SAMPLER	selftest	841a902f4a8ad688@-3.8
 LOCK	rig/TRUEPHASE EQ	selftest	16d120915fe75b5e@-5.2
 LOCK	rig/MIRROR EQ	selftest	634ba0567e83e1a5@-0.8
 LOCK	rig/QUADPRESS	selftest	bcecce4cbe68023e@-1.9
