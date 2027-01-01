@@ -1402,7 +1402,8 @@ final class AudioEngine {
         health.hardwareInputRate = sinkRate
         health.hardwareOutputRate = ownsAudioDevice ? avEngine.outputNode.outputFormat(forBus: 0).sampleRate : 0
         let frames = Int((session.ioBufferDuration * sampleRate).rounded())
-        health.bufferFrames = frames
+        health.bufferFrames = IOBufferPreference.negotiatedFrames(duration: session.ioBufferDuration,
+                                                                  hardwareRate: session.sampleRate, projectRate: sampleRate)
         inputQuantum.store(max(32, min(8192, frames)), ordering: .relaxed)
         health.bufferMilliseconds = session.ioBufferDuration * 1000
         renderWorkers?.setBuffer(seconds: session.ioBufferDuration)
