@@ -64,11 +64,19 @@ enum MIDIEventClock {
 /// A bounded in-place order for one render block. MIDI FX and AUv3 instruments need the
 /// actual sample order when live keys and clip notes land in the same buffer.
 enum MIDIEventOrdering {
+    static let regionPort: UInt8 = 0xFF
+
     @inline(__always) private static func priority(_ event: AUv3Unit.MIDIEventBytes) -> Int {
+        // Live input is a FIFO: several physical presses/releases can reach the same audio
+        // callback at offset zero. Sorting a live note-off before its own note-on leaves a
+        // stuck voice (and can exhaust an AUv3's polyphony). Preserve the order of all live
+        // events, including controllers and MIDI 2.0 per-note expression. Only the region
+        // stream has synthetic simultaneous events that require release/chase/attack ordering.
+        guard event.port == regionPort else { return 2 }
         let kind = event.b0 & 0xF0
         if kind == 0x80 || (kind == 0x90 && event.b2 == 0) { return 0 }
-        if kind == 0x90 { return 2 }
-        if event.ump?.isNoteAddressed == true && kind != 0xF0 { return 3 }
+        if kind == 0x90 { return 3 }
+        if event.ump?.isNoteAddressed == true && kind != 0xF0 { return 4 }
         return 1
     }
 
@@ -842,7 +850,7 @@ final class MidiTrackPlayer {
         return n
     }
     /// The `port` a region's events carry (live input uses 0 … the number of MIDI devices).
-    static let regionPort: UInt8 = 0xFF
+    static let regionPort: UInt8 = MIDIEventOrdering.regionPort
 
     private func planEvents(frames: Int, host: HostTiming, plan: MidiPlan,
                             out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, from: Int, capacity: Int, chaseScratch: MIDIActiveTable?) -> Int {

@@ -14,7 +14,62 @@ enum MIDIKeyboardSelfTest {
         routing(check)
         controls(check)
         player(check)
+        rapidLiveNoteOrder(check)
         captureAndPlaybackClock(check)
+    }
+
+    /// A physical down/up or retrigger can be batched at one sample offset when the
+    /// device buffer is large or the main thread is busy. Exercise the real track
+    /// player with the MIDI 1 and UMP representations that feed AUv3 schedulers.
+    private static func rapidLiveNoteOrder(_ check: (Bool, String) -> Void) {
+        let inbox = UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>.allocate(capacity: 8)
+        let out = UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>.allocate(capacity: 32)
+        defer { inbox.deallocate(); out.deallocate() }
+        for rate in [44100.0, 48000.0, 96000.0] {
+            for frames in [16, 64, 128, 256, 511, 1024, 2048] {
+                for port in [MIDIPortIDs.onScreen, MIDIPortIDs.chordSurface, UInt8(1)] {
+                    for native in [false, true] {
+                        let player = MidiTrackPlayer()
+                        let host = HostTiming(tempo: 120, beat: 0, playing: false, recording: false, sampleRate: rate, valid: true, frame: 0)
+                        var allCorrect = true
+                        for pitch in 0..<128 {
+                            let bytes: [(UInt8, UInt8, UInt8)] = [(0x90, UInt8(pitch), 100), (0x80, UInt8(pitch), 0),
+                                                                  (0x90, UInt8(pitch), 92), (0x80, UInt8(pitch), 0)]
+                            for (i, message) in bytes.enumerated() {
+                                if native, let voice = UMPVoice.fromLegacy(status: message.0, data1: message.1, data2: message.2) {
+                                    inbox[i] = AUv3Unit.MIDIEventBytes(ump: voice, port: port)
+                                } else {
+                                    inbox[i] = AUv3Unit.MIDIEventBytes(sampleOffset: 0, length: 3, b0: message.0, b1: message.1, b2: message.2, port: port)
+                                }
+                            }
+                            let n = player.process(frames: frames, host: host, plan: .empty, incoming: inbox, incomingCount: 4, out: out, capacity: 32)
+                            guard n == 4 else { allCorrect = false; continue }
+                            for i in 0..<n {
+                                let e = out[i]
+                                if e.b0 != bytes[i].0 || e.b1 != bytes[i].1 || e.b2 != bytes[i].2 || e.port != port || e.sampleOffset != 0 || (native && e.nativeVoice?.legacyBytes?.0 != bytes[i].0) {
+                                    allCorrect = false
+                                }
+                            }
+                            // A second ordering pass is what the instrument does before scheduling.
+                            MIDIEventOrdering.order(out, count: n)
+                            if out[0].b0 != 0x90 || out[1].b0 != 0x80 || out[2].b0 != 0x90 || out[3].b0 != 0x80 { allCorrect = false }
+                        }
+                        check(allCorrect, "R MIDI AUv3: rapid down/up/retrigger FIFO, rate=\(rate), frames=\(frames), port=\(port), native=\(native)")
+                    }
+                }
+            }
+        }
+        // The region's release still precedes its attack; ordering this mixed block
+        // must not invert the live same-pitch down/up, regardless of insertion order.
+        let region = MidiTrackPlayer.regionPort
+        out[0] = AUv3Unit.MIDIEventBytes(sampleOffset: 0, length: 3, b0: 0x90, b1: 64, b2: 90, port: 0)
+        out[1] = AUv3Unit.MIDIEventBytes(sampleOffset: 0, length: 3, b0: 0x80, b1: 64, b2: 0, port: 0)
+        out[2] = AUv3Unit.MIDIEventBytes(sampleOffset: 0, length: 3, b0: 0x90, b1: 60, b2: 100, port: region)
+        out[3] = AUv3Unit.MIDIEventBytes(sampleOffset: 0, length: 3, b0: 0x80, b1: 60, b2: 0, port: region)
+        MIDIEventOrdering.order(out, count: 4)
+        check((0..<4).map { out[$0].port } == [region, 0, 0, region] &&
+              (0..<4).map { out[$0].b0 } == [0x80, 0x90, 0x80, 0x90],
+              "R MIDI AUv3: region release and retrigger stay ordered without inverting the live tap")
     }
 
     /// Through the same per-source graph clock and actual player/record ring used by
