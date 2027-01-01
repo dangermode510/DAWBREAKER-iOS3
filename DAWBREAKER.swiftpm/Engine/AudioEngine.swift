@@ -3243,7 +3243,10 @@ final class AudioEngine {
                           punchInBeat: punchEnabled ? Double(punchInFrames) / max(sampleRate, 1) * tempo / 60 : -Double.infinity,
                           punchOutBeat: punchEnabled ? Double(punchOutFrames) / max(sampleRate, 1) * tempo / 60 : Double.infinity,
                           liveShiftBeats: Double(compensationDelayFrames) / max(sampleRate, 1) * tempo / 60,
-                          midiInputShiftBeats: Double(midiRecordLatencyFrames) / max(sampleRate, 1) * tempo / 60)
+                          midiInputShiftBeats: Double(midiRecordLatencyFrames) / max(sampleRate, 1) * tempo / 60,
+                          captureCycleStartBeat: loopEnabled ? Double(loopStartFrames) * beatsPerFrame : 0,
+                          captureCycleEndBeat: loopEnabled ? Double(loopEndFrames) * beatsPerFrame : 0,
+                          captureCycleRunLap: audibleRunLap)
     }
 
     /// Audio thread. Start or seek a run without a delayed click from the old position.

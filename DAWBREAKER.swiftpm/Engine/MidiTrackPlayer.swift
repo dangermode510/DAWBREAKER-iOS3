@@ -38,6 +38,40 @@ struct HostTiming {
     /// The output route and buffer heard by a performer. Only an external or on-screen key
     /// needs this shift; MIDI forwarded from another track is already on the song clock.
     var midiInputShiftBeats: Double = 0
+    /// The actual render cycle's sample-aligned bounds and its lap at this run's start.
+    /// Without Cycle these stay equal. Compensation may hear the previous lap after
+    /// the renderer has wrapped; count-in before the first lap must never fold.
+    var captureCycleStartBeat: Double = 0
+    var captureCycleEndBeat: Double = 0
+    var captureCycleRunLap: UInt32 = 0
+
+    @inline(__always) func midiRecordPosition(frame: Int, framesPerBeat: Double) -> (beat: Double, lap: UInt32?) {
+        let unshifted = beat + (framesPerBeat > 0 ? Double(frame) / framesPerBeat : 0)
+        let shift = liveShiftBeats + (playing ? midiInputShiftBeats : 0)
+        let heard = unshifted - shift
+        guard playing, recording, !punchInBeat.isFinite, framesPerBeat > 0,
+              captureCycleEndBeat > captureCycleStartBeat else { return (heard, nil) }
+        // Work in whole samples as the renderer and visual clock do. A
+        // floating-point residual at the exact boundary must not fold twice.
+        let cycleStart = Int64((captureCycleStartBeat * framesPerBeat).rounded())
+        let cycleEnd = Int64((captureCycleEndBeat * framesPerBeat).rounded())
+        let span = cycleEnd - cycleStart
+        guard span > 0 else { return (heard, nil) }
+        let rawFrame = Int64((beat * framesPerBeat).rounded()) + Int64(frame)
+        var heardFrame = rawFrame - Int64((shift * framesPerBeat).rounded())
+        var heardLap = lap
+        // Only fold laps that really occurred in this run. The initial
+        // count-in remains at its original beat even for a long delay.
+        if heardFrame < cycleStart && rawFrame >= cycleStart {
+            let available = Int64(lap &- captureCycleRunLap)
+            let crossed = min(available, (cycleStart - heardFrame - 1) / span + 1)
+            if crossed > 0 {
+                heardFrame += crossed * span
+                heardLap = lap &- UInt32(crossed)
+            }
+        }
+        return (Double(heardFrame) / framesPerBeat, heardLap)
+    }
 
     /// The audio graph's per-source capture clock. Low Latency Mode determines the
     /// track's *audio* delay path, not whether a person is playing to the audible mix.
@@ -291,6 +325,10 @@ final class BeatEventRing {
         var beat: Double = 0; var status: UInt8 = 0; var data1: UInt8 = 0; var data2: UInt8 = 0
         var port: UInt8 = 0; var umpWord0: UInt32 = 0; var umpWord1: UInt32 = 0
         var sourceKey: UInt32 = 0
+        /// The compensated audible pass, not the render pass. A boundary item
+        /// closes the previous pass before any new-pass attack or controller.
+        var cycleLap: UInt32? = nil
+        var cycleBoundary = false
         var voice: UMPVoice? { UMPVoice(word0: umpWord0, word1: umpWord1) }
         var noteKey: UInt32 { sourceKey != 0 ? sourceKey : MIDINoteAddress.packed(port: port, group: voice?.group ?? 0, status: status, pitch: data1) }
     }
@@ -305,16 +343,21 @@ final class BeatEventRing {
     }
 
     /// Audio thread: try-lock, drop on contention or full (recording never blocks audio).
-    @inline(__always) func push(beat: Double, status: UInt8, data1: UInt8, data2: UInt8,
-                                port: UInt8 = 0, umpWord0: UInt32 = 0, umpWord1: UInt32 = 0, sourceKey: UInt32 = 0) {
-        guard lock.tryLock() else { return }
+    @discardableResult @inline(__always) func push(beat: Double, status: UInt8, data1: UInt8, data2: UInt8,
+                                port: UInt8 = 0, umpWord0: UInt32 = 0, umpWord1: UInt32 = 0, sourceKey: UInt32 = 0,
+                                cycleLap: UInt32? = nil, cycleBoundary: Bool = false) -> Bool {
+        guard lock.tryLock() else { return false }
         let next = (tail + 1) % capacity
         if next != head {
             items[tail] = Item(beat: beat, status: status, data1: data1, data2: data2, port: port,
-                               umpWord0: umpWord0, umpWord1: umpWord1, sourceKey: sourceKey)
+                               umpWord0: umpWord0, umpWord1: umpWord1, sourceKey: sourceKey,
+                               cycleLap: cycleLap, cycleBoundary: cycleBoundary)
             tail = next
+            lock.unlock()
+            return true
         }
         lock.unlock()
+        return false
     }
 
     /// Main thread.
@@ -577,6 +620,8 @@ final class MidiTrackPlayer {
     /// Label Punch: pitches (after Scale Lock) whose recorded note-on is still waiting for its
     /// note-off. Only these get one, and punch out ends whatever is still held.
     private let punchHeld = MIDIActiveTable(capacity: MIDIActiveTable.liveCapacity)
+    private var recordCycleRun: UInt32?
+    private var recordCycleLap: UInt32?
 
     /// A live key other than `except` is sounding this pitch (Scale Lock's "taken" side).
     @inline(__always) private func liveSounding(_ pitch: Int, except: Int) -> Bool {
@@ -719,7 +764,10 @@ final class MidiTrackPlayer {
                 if record { captureEvent(e, sourceKey: key, frame: frame, host: captureHost, framesPerBeat: fpb) }
             }
         }
-        if record { closePunch(frames: frames, host: host, framesPerBeat: fpb) }
+        if record {
+            closePunch(frames: frames, host: host, framesPerBeat: fpb)
+            finishRecordCycleBlock(frames: frames, host: captureHost, framesPerBeat: fpb)
+        }
         return n
     }
 
@@ -737,6 +785,27 @@ final class MidiTrackPlayer {
             captureEvent(e, sourceKey: e.noteAddress.packed, frame: Int(e.sampleOffset), host: captureHost, framesPerBeat: fpb)
         }
         closePunch(frames: frames, host: host, framesPerBeat: fpb)
+        finishRecordCycleBlock(frames: frames, host: captureHost, framesPerBeat: fpb)
+    }
+
+    /// Observe the audible lap before its events, and at the end of a quiet block.
+    /// A held note must finish at the old cycle end even when its key goes up
+    /// after the wrap or the transport is stopped before any further input.
+    @inline(__always) private func observeRecordCycle(_ lap: UInt32?, host: HostTiming) {
+        guard let lap else { recordCycleRun = nil; recordCycleLap = nil; return }
+        if recordCycleRun == host.run, let old = recordCycleLap, old != lap {
+            // If the main-thread drain owns the ring, try the marker again on
+            // the next block. Every subsequent event still carries its own lap.
+            guard recordRing.push(beat: host.captureCycleEndBeat, status: 0, data1: 0, data2: 0,
+                                  cycleLap: lap, cycleBoundary: true) else { return }
+        }
+        recordCycleRun = host.run
+        recordCycleLap = lap
+    }
+
+    @inline(__always) private func finishRecordCycleBlock(frames: Int, host: HostTiming, framesPerBeat: Double) {
+        let end = host.midiRecordPosition(frame: max(0, frames - 1), framesPerBeat: framesPerBeat)
+        observeRecordCycle(end.lap, host: host)
     }
 
     /// Audio thread. One live event at `frame` of this block into the take (while recording) or
@@ -745,12 +814,14 @@ final class MidiTrackPlayer {
     private func captureEvent(_ e: AUv3Unit.MIDIEventBytes, sourceKey: UInt32, frame: Int, host: HostTiming, framesPerBeat: Double) {
         let at = host.beat + (framesPerBeat > 0 ? Double(frame) / framesPerBeat : 0)
             - host.liveShiftBeats - (host.playing ? host.midiInputShiftBeats : 0)
+        let capture = host.midiRecordPosition(frame: frame, framesPerBeat: framesPerBeat)
+        observeRecordCycle(capture.lap, host: host)
         let kind = e.b0 & 0xF0
         let u = e.ump != nil ? e.nativeVoice : nil
         let w0 = u?.word0 ?? 0, w1 = u?.word1 ?? 0
         @inline(__always) func store(_ beat: Double) {
             recordRing.push(beat: beat, status: e.b0, data1: e.b1, data2: e.b2, port: e.port,
-                            umpWord0: w0, umpWord1: w1, sourceKey: sourceKey)
+                            umpWord0: w0, umpWord1: w1, sourceKey: sourceKey, cycleLap: capture.lap)
         }
         @inline(__always) func remember(_ beat: Double) {
             flashback.push(beat: beat, clock: host.clock + Int64(frame), run: host.run, lap: host.lap, playing: host.playing,
@@ -764,15 +835,15 @@ final class MidiTrackPlayer {
                     punchHeld.entries[slot].event = e
                     store(at)
                 }
-            } else if host.recording && host.playing && at >= host.recordFromBeat - 1 {
-                store(max(at, host.recordFromBeat))
+            } else if host.recording && host.playing && capture.beat >= host.recordFromBeat - 1 {
+                store(max(capture.beat, host.recordFromBeat))
             } else if !host.recording { remember(at) }
         } else if kind == 0x80 {
             if host.punchInBeat.isFinite {
                 if let slot = punchHeld.find(sourceKey) {
                     punchHeld.remove(slot); store(min(at, host.punchOutBeat))
                 }
-            } else if host.recording && host.playing { store(max(at, host.recordFromBeat)) }
+            } else if host.recording && host.playing { store(max(capture.beat, host.recordFromBeat)) }
             remember(at)
         } else if kind == 0xB0 && (e.b1 == 123 || e.b1 == 120) {
             remember(host.beat)
@@ -782,7 +853,7 @@ final class MidiTrackPlayer {
             guard host.playing else { return }
             if host.punchInBeat.isFinite {
                 if PunchRange.contains(at, punchIn: host.punchInBeat, punchOut: host.punchOutBeat) && at >= host.recordFromBeat { store(at) }
-            } else { store(max(at, host.recordFromBeat)) }
+            } else { store(max(capture.beat, host.recordFromBeat)) }
         }
     }
 
