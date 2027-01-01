@@ -103,5 +103,30 @@ import Foundation
         s.selectedRegionIDs = []
         s.selectedRegionID = b.id
         check(s.editingRegion(for: t.id, atBeat: 0)?.id == b.id, "R ROLL JOIN SESSION: one picked clip is edited alone, as before")
+
+        // A last-trimmed note cannot survive as a live gesture when another clip is selected.
+        let owner = UUID(), other = UUID()
+        s.selectedNoteIDs = [bNote]
+        s.auditionNoteOn(62, velocity: 100, trackID: t.id)
+        let revision = s.rollFocusRevision
+        let undo = s.history.undoLabel
+        check(s.beginRollEdit(owner), "R ROLL FOCUS: the grid starts an owned undo transaction")
+        s.updateNotes(regionID: b.id, trackID: t.id, commit: false) { $0[0].lengthBeats = 1 }
+        check(!s.cancelRollEdit(other) && s.rollEditOwner == owner, "R ROLL FOCUS: another grid cannot cancel the active trim")
+        s.selectRegionForTap(a.id)
+        check(clip(b.id)?.notes == b.notes && s.history.undoLabel == undo && s.rollEditOwner == nil,
+              "R ROLL FOCUS: changing clip during a trim restores it without an undo step")
+        check(s.selectedRegionID == a.id && s.selectedNoteIDs.isEmpty && s.auditionTickets[t.id] == nil,
+              "R ROLL FOCUS: clip focus clears old selection and audition, without re-trigger")
+        s.selectRegionForTap(b.id)
+        check(s.selectedRegionID == b.id && s.selectedNoteIDs.isEmpty && s.rollFocusRevision == revision + 2,
+              "R ROLL FOCUS: returning to the clip creates a fresh, unselected grid")
+        check(s.beginRollEdit(other), "R ROLL FOCUS: a new one-finger edit works immediately")
+        s.updateNotes(regionID: b.id, trackID: t.id, commit: true) { $0[0].lengthBeats = 0.75 }
+        check(clip(b.id)?.notes.first?.lengthBeats == 0.75 && s.rollEditOwner == nil && !s.cancelRollEdit(owner),
+              "R ROLL FOCUS: old cancelled touch cannot roll back a later committed trim")
+        s.undo()
+        check(clip(b.id)?.notes == b.notes, "R ROLL FOCUS: the later legitimate trim remains undoable")
+
     }
 }
