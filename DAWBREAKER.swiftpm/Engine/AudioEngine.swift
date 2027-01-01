@@ -145,6 +145,7 @@ final class AudioEngine {
     /// Main thread: an AUv3's parameters moved (instance, addresses; nil = look at all), so the
     /// host's own controls of it follow (Model/Session+PluginControls.swift).
     var pluginParametersMoved: ((UUID, Set<UInt64>?) -> Void)?
+    var pluginParameterTreeChanged: ((UUID) -> Void)?
     /// Main thread: one control on an AUv3's own screen was touched or moved on its own
     /// (instance, address, report), for Learn MIDI and modulation picks.
     var pluginControlReported: ((UUID, UInt64, PluginGrab.Report) -> Void)?
@@ -830,6 +831,7 @@ final class AudioEngine {
 
     private func unit(for instanceID: UUID, component: AUv3Component, kind: PluginKind, savedState: Data?) -> AUv3Unit {
         if let u = units[instanceID], u.component == component { return u }
+        units[instanceID]?.stopParameterObservation()
         let state = held.take(instanceID, slotState: savedState)
         let u = AUv3Unit(component: component, kind: kind, maximumFrames: AudioEngine.maximumFrames, clock: hostClock)
         // Register the unit BEFORE loading it, and only rebuild on a finished load (ready /
@@ -842,9 +844,22 @@ final class AudioEngine {
             DispatchQueue.main.async { self?.pluginStateChanged?() }
         }
         u.latencyChanged = { [weak self] in self?.pluginStateChanged?() }
-        u.parameterChanged = { [weak self] name, value in self?.pluginParameterReadout?(instanceID, name, value) }
-        u.parametersMoved = { [weak self] moved in self?.pluginParametersMoved?(instanceID, moved) }
-        u.controlReported = { [weak self] address, report in self?.pluginControlReported?(instanceID, address, report) }
+        u.parameterChanged = { [weak self, weak u] name, value in
+            guard let self, let u, self.units[instanceID] === u else { return }
+            self.pluginParameterReadout?(instanceID, name, value)
+        }
+        u.parametersMoved = { [weak self, weak u] moved in
+            guard let self, let u, self.units[instanceID] === u else { return }
+            self.pluginParametersMoved?(instanceID, moved)
+        }
+        u.parameterTreeChanged = { [weak self, weak u] in
+            guard let self, let u, self.units[instanceID] === u else { return }
+            self.pluginParameterTreeChanged?(instanceID)
+        }
+        u.controlReported = { [weak self, weak u] address, report in
+            guard let self, let u, self.units[instanceID] === u else { return }
+            self.pluginControlReported?(instanceID, address, report)
+        }
         let installed = pluginRegistry?.isInstalled(component) ?? true
         u.load(sampleRate: sampleRate, maximumFrames: AudioEngine.maximumFrames, savedState: state, installed: installed)
         return u
@@ -864,7 +879,7 @@ final class AudioEngine {
         var dropped = false
         for (id, u) in units {
             switch u.state {
-            case .missing, .failed: units[id] = nil; dropped = true
+            case .missing, .failed: u.stopParameterObservation(); units[id] = nil; dropped = true
             default: break
             }
         }
@@ -1500,6 +1515,7 @@ final class AudioEngine {
             // state first) and every internal module is re-made.
             var saved = project
             collectPluginStates(into: &saved)
+            for unit in units.values { unit.stopParameterObservation() }
             units.removeAll()
             stockInstances.removeAll()
             applyInternal(saved, rebuildingAll: true)
@@ -2432,6 +2448,7 @@ final class AudioEngine {
     private func dropUnits(keeping liveInstances: Set<UUID>, project: Project) {
         for (id, u) in units where !liveInstances.contains(id) {
             held.keep(id, state: u.currentStateData(), slotState: project.pluginSlotState(id))
+            u.stopParameterObservation()
             units[id] = nil
         }
         for (id, i) in stockInstances where !liveInstances.contains(id) {
