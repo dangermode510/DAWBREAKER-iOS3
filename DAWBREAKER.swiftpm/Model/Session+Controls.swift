@@ -17,7 +17,22 @@ extension Session {
         if gestureBefore == nil { gestureBefore = project }
     }
 
+    /// The roll owns its transaction, independently of faders, wheel turns and other editors.
+    func beginRollEdit(_ owner: UUID) -> Bool {
+        guard gestureBefore == nil else { return false }
+        beginGesture()
+        rollEditOwner = owner
+        return true
+    }
+
+    @discardableResult func cancelRollEdit(_ owner: UUID? = nil) -> Bool {
+        guard let current = rollEditOwner, owner == nil || owner == current else { return false }
+        cancelGesture()
+        return true
+    }
+
     func endGesture(label: String) {
+        rollEditOwner = nil
         commitLatchedAutomation()
         releaseAutomationTouches()
         guard let before = gestureBefore else { return }
@@ -31,6 +46,7 @@ extension Session {
     /// project back as it was when the edit began. No undo step, nothing autosaved. The edit's
     /// uncommitted changes never reached the engine, so it has nothing to undo either.
     func cancelGesture() {
+        rollEditOwner = nil
         guard let before = gestureBefore else { return }
         gestureBefore = nil
         if before != project {

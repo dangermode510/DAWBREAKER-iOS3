@@ -76,6 +76,10 @@ struct PianoRollView: View {
         let _ = session.structureVersion
         let track = session.project.track(trackID)
         let region = session.editingRegion(for: trackID, atBeat: regionBeat)
+        let scope = region.map { r in
+            RollEditScope(track: trackID, regions: r.id == RollJoin.id
+                ? Set((session.rollJoinMembers(trackID) ?? []).map(\.id)) : [r.id])
+        }
         VStack(spacing: 0) {
             header(track: track, region: region)
             // Step Input (Step Recording): its own row while it enters into this roll.
@@ -100,6 +104,7 @@ struct PianoRollView: View {
                                          if dx != 0 { session.rollFollowPause.scrolled() }   // Follow holds off while it moves
                                          pan(dx: -dx, dy: -dy, geo)
                                      })
+                                .id(RollGridIdentity(scope: scope, focusRevision: session.rollFocusRevision))
                                 // Vertical scroll bar: the whole MIDI range, lowest note to highest.
                                 .overlay(alignment: .trailing) {
                                     RollScrollBar(scrollRows: scroll.rowsBinding, visibleRows: visibleRows(geo))
@@ -200,7 +205,11 @@ struct PianoRollView: View {
             regionBeat = clock.transport.positionBeats
             arrive(session.editingRegion(for: trackID, atBeat: regionBeat))
         }
-        .onChange(of: region?.id) { _ in if let region { scrollBeats = max(0, region.startBeats) } }
+        .onChange(of: scope) { _ in
+            session.selectedNoteIDs = []
+            session.rollMarquee = nil
+            if let region { scrollBeats = max(0, region.startBeats) }
+        }
     }
 
     /// Header keys that act on "the region" pick it first; the joined clips are already picked.

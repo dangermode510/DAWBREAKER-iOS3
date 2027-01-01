@@ -108,6 +108,7 @@ extension Session {
         if commit {
             let before = gestureBefore ?? project
             gestureBefore = nil
+            rollEditOwner = nil
             var copy = project
             updateRollRegion(&copy, regionID: regionID, trackID: trackID) { Self.changeNotesTrimmingOverlaps(&$0.notes, change) }
             if copy != before {
@@ -163,6 +164,10 @@ extension Session {
     /// as a chord). The next press stops these first, so a run of presses walks.
     private func auditionMovedNotes(_ ids: Set<UUID>, regionID: UUID, trackID: UUID) {
         let moved = (rollRegion(regionID, trackID: trackID)?.notes ?? []).filter { ids.contains($0.id) }
+        if let old = transposeAuditionTrack, old != trackID {
+            transposeAudition.stop { auditionNoteOff($0, trackID: old) }
+        }
+        transposeAuditionTrack = trackID
         transposeAuditionPress += 1
         let press = transposeAuditionPress
         transposeAudition.play(moved.map { (pitch: $0.pitch, velocity: $0.velocity) },
@@ -170,6 +175,7 @@ extension Session {
         DispatchQueue.main.asyncAfter(deadline: .now() + NoteVelocity.auditionSeconds) { [weak self] in
             guard let self, self.transposeAuditionPress == press else { return }
             self.transposeAudition.stop { self.auditionNoteOff($0, trackID: trackID) }
+            self.transposeAuditionTrack = nil
         }
     }
 
@@ -182,21 +188,54 @@ extension Session {
     /// captured. (They used to go through the MIDI input like a keyboard, so with another track
     /// armed, or Scale Lock mapping / rejecting keys, a dragged chord was silent or wrong.)
     func auditionNoteOn(_ pitch: Int, velocity: Int, trackID: UUID) {
-        guard let t = project.track(trackID), t.kind == .midi, t.frozenClipID == nil else { return }
+        guard (0...127).contains(pitch), let t = project.track(trackID), t.kind == .midi, t.frozenClipID == nil else { return }
+        auditionTicket &+= 1
+        auditionTickets[trackID, default: [:]][pitch] = auditionTicket
         engine.audition(trackID: trackID, pitch: pitch, velocity: max(1, velocity))
     }
 
     func auditionNoteOff(_ pitch: Int, trackID: UUID) {
-        guard let t = project.track(trackID), t.kind == .midi, t.frozenClipID == nil else { return }
+        auditionTickets[trackID]?[pitch] = nil
+        if auditionTickets[trackID]?.isEmpty == true { auditionTickets[trackID] = nil }
+        // A freeze or changed selection must not prevent a release reaching the old player.
         engine.audition(trackID: trackID, pitch: pitch, velocity: 0)
     }
 
     /// A short audition (a tap on a note, a lane name; drawn notes go through `auditionAdded`): on now, off after `seconds`.
     func auditionBriefly(_ notes: [(pitch: Int, velocity: Int)], trackID: UUID, seconds: Double) {
-        for n in notes { auditionNoteOn(n.pitch, velocity: n.velocity, trackID: trackID) }
-        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self] in
-            for n in notes { self?.auditionNoteOff(n.pitch, trackID: trackID) }
+        var tickets: [Int: UInt64] = [:]
+        for n in notes {
+            auditionNoteOn(n.pitch, velocity: n.velocity, trackID: trackID)
+            tickets[n.pitch] = auditionTickets[trackID]?[n.pitch]
         }
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self] in
+            guard let self else { return }
+            for (pitch, ticket) in tickets where self.auditionTickets[trackID]?[pitch] == ticket {
+                self.auditionNoteOff(pitch, trackID: trackID)
+            }
+        }
+    }
+
+    /// An edit target disappears or a two-finger scroll takes it over. Invalidate short
+    /// previews and stop any held roll auditions on the OLD track, not the keyboard target.
+    func cancelRollAuditions(trackID: UUID) {
+        auditionTickets[trackID] = nil
+        if transposeAuditionTrack == trackID {
+            transposeAuditionPress += 1
+            transposeAudition.stop { _ in }
+            transposeAuditionTrack = nil
+        }
+        engine.cancelAudition(trackID: trackID)
+    }
+
+    /// An arrangement selection is not a piano-roll note gesture. Cancel any old grid
+    /// transaction before changing focus and clear its selection without auditioning it.
+    func retireRollFocus() {
+        rollFocusRevision &+= 1
+        cancelRollEdit()
+        if let trackID = editorTrackID { cancelRollAuditions(trackID: trackID) }
+        if !selectedNoteIDs.isEmpty { selectedNoteIDs = [] }
+        if rollMarquee != nil { rollMarquee = nil }
     }
 
     /// Notes just put down (a lit step; a note drawn, painted or stamped in the piano roll) are

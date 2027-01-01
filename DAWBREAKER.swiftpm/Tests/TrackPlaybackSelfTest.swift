@@ -163,6 +163,28 @@ enum TrackPlaybackSelfTest {
         n = p.playPlan(frames: 256, host: host(0, 512, playing: false), plan: .empty, out: out, from: 0, capacity: 256)
         check(n == 1 && out[0].b1 == 55, "R TRACK PLAYBACK: a piano roll audition sounds as the note plays")
 
+        // An inactive/blocked player can see the attack and release in one later block.
+        // Sorting releases first must never replay a chord that already ended.
+        let quiet = MidiTrackPlayer()
+        for pitch in [60, 64, 67] {
+            quiet.audition.push(pitch: pitch, velocity: 100)
+            quiet.audition.push(pitch: pitch, velocity: 0)
+        }
+        n = quiet.process(frames: 256, host: host(0, 768, playing: false), plan: .empty, incoming: inbox,
+                          incomingCount: 0, out: out, capacity: 256, record: false)
+        check(n == 0, "R ROLL FOCUS: expired audition chord must not replay in a later render")
+        for pitch in [60, 64, 67] { quiet.audition.push(pitch: pitch, velocity: 100) }
+        n = quiet.process(frames: 256, host: host(0, 1024, playing: false), plan: .empty, incoming: inbox,
+                          incomingCount: 0, out: out, capacity: 256, record: false)
+        check(n == 3 && (0..<n).allSatisfy { out[$0].b0 == 0x90 }, "R ROLL FOCUS: a real audition still sounds every chord note")
+        quiet.audition.cancel()
+        n = quiet.process(frames: 256, host: host(0, 1280, playing: false), plan: .empty, incoming: inbox,
+                          incomingCount: 0, out: out, capacity: 256, record: false)
+        check(n == 3 && (0..<n).allSatisfy { out[$0].b0 == 0x80 }, "R ROLL FOCUS: focus loss releases the sounding chord")
+        n = quiet.process(frames: 256, host: host(0, 1536, playing: false), plan: .empty, incoming: inbox,
+                          incomingCount: 0, out: out, capacity: 256, record: false)
+        check(n == 0, "R ROLL FOCUS: reselecting the track plays nothing")
+
         // HALF TIME sequencer lanes: the region's swing step (a 1/8) is what the engine swings.
         var half = Region(kind: .midi, name: "Half", startBeats: 0, lengthBeats: 2)
         half.notes = [MidiNote(pitch: 36, startBeats: 0.5, lengthBeats: 0.5)]

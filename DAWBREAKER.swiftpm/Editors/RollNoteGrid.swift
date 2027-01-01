@@ -32,7 +32,7 @@ struct NoteGrid: View {
     @EnvironmentObject var clock: DisplayClock
 
     private enum Drag { case none, move(ids: [UUID], originals: [UUID: MidiNote]), resize(grab: UUID, originals: [UUID: MidiNote]),
-                       trimStart(grab: UUID, originals: [UUID: MidiNote]), lasso(beat: Double, row: Double), marquee(beat: Double), stamp, paint, erase(UUID?), done }
+                       trimStart(grab: UUID, originals: [UUID: MidiNote]), lasso(beat: Double, row: Double), marquee(beat: Double), stamp, paint, erase(UUID?), cut(Set<UUID>, Double), done }
     @State private var drag: Drag = .none
     /// Where the finger is during a drag-select box or Marquee (grid points, past the edges too).
     /// Its start is kept in song terms (beat, row), so the roll can scroll under the finger at an
@@ -110,7 +110,7 @@ struct NoteGrid: View {
 
     /// The Marquee from where it began to the finger: every note overlapping it is selected.
     private func marqueeStep() {
-        guard case let .marquee(origin) = drag, let f = selectFinger else { return }
+        guard mayEdit, case let .marquee(origin) = drag, let f = selectFinger else { return }
         let at = beat(forX: f.x)
         let m = MarqueeRange(tracks: [], start: max(0, snap(min(origin, at))), end: snap(max(origin, at)) + step)
         session.rollMarquee = m
@@ -134,7 +134,7 @@ struct NoteGrid: View {
     /// selected now (not only when the finger lifts), and with the Pointer each note plays the
     /// moment the box reaches it (a note that leaves the box and comes back plays again).
     private func lassoStep() {
-        guard let l = lassoRect else { return }
+        guard mayEdit, let l = lassoRect else { return }
         let hits = lassoHits(l)
         let picked = Set(hits.map(\.id))
         let selection = shiftAtStart ? selectionAtStart.union(picked) : picked
@@ -509,7 +509,7 @@ struct NoteGrid: View {
                 if spot?.root != stampAt?.root || spot?.beat != stampAt?.beat { stampAt = spot }
             }
             .onReceive(session.copyKey.$held) { _ in
-                guard case let .move(_, originals) = drag, !lastMoved.isEmpty else { return }
+                guard mayEdit, case let .move(_, originals) = drag, !lastMoved.isEmpty else { return }
                 placeMove(originals: originals, moved: lastMoved, commit: false)
             }
             // Right-click / Control-click on a note that isn't selected selects it first, so the
@@ -566,14 +566,24 @@ struct NoteGrid: View {
         .onChange(of: twoFingers) { on in
             if on { hoverNote = nil; takeBack(); return }
             refreshHoverNote(at: hoverSpot.at, tool: session.activeTool(.pianoRoll))
-            // Every finger is up. If the touch was cancelled rather than ended, its end never
-            // arrives: clear the take-back here (after any end that is still on its way).
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                if takenBack, !twoFingers { takenBack = false; drag = .none; selectFinger = nil }
+        }
+        // SwiftUI can cancel a drag without delivering onEnded (window/gesture takeover).
+        // Defer one turn so a normal release commits first; an old turn cannot cancel a new press.
+        .onChange(of: gestureActive) { on in
+            guard !on, let sequence = press.sequence else { return }
+            DispatchQueue.main.async {
+                guard press.sequence == sequence else { return }
+                takeBack()
             }
         }
-        // A drag cut short by the window closing never ends: no note is left hanging.
-        .onDisappear { hoverNote = nil; stopAudition(); stopSelectAudition(); ToolCursor.setResizePointer(false); CursorEngine.shared.leave(cursorSource) }
+        // A grid is keyed to its actual editing scope. Never restore the old scope's selection
+        // on disappearance or leave an edge scroll, held chord or unfinished edit behind.
+        .onDisappear {
+            hoverNote = nil
+            takeBack(restoreSelection: false)
+            ToolCursor.setResizePointer(false)
+            CursorEngine.shared.leave(cursorSource)
+        }
     }
 
     /// Trackpad / mouse over the grid: the pointer shows the action a press here takes
@@ -717,10 +727,17 @@ struct NoteGrid: View {
         }
     }
 
-    /// The one-finger edit was taken back by a two-finger scroll / zoom; its end does nothing.
-    @State private var takenBack = false
-    /// Something (finger, Pencil, click) was down when this drag began; false = a trackpad scroll.
-    @State private var pressedAtStart = true
+    /// The drag's physical press identity and the session transaction it owns. A stale grid
+    /// callback can neither edit on a scroll nor cancel another control's later undo gesture.
+    @State private var press = RollEditPress()
+    @State private var editOwner = UUID()
+    @GestureState private var gestureActive = false
+
+    private var multiTouch: Bool { twoFingers || PressDown.rollWasMultiTouch || PressDown.count >= 2 }
+    private var mayEdit: Bool {
+        session.rollEditOwner == editOwner &&
+        press.mayEdit(sequence: PressDown.rollSequence, pressed: PressDown.isDown, multi: multiTouch)
+    }
     /// Notes sounding while a move is dragged up / down (they retrigger at each new pitch).
     @State private var audition = NoteAudition()
     /// Notes a drag-select box has reached play as it reaches them (Pointer), each ringing briefly.
@@ -754,7 +771,7 @@ struct NoteGrid: View {
         let token = chordHold
         guard session.chordAssistOptions.enabled, !session.project.isPadTrack(track.id) else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-            guard token == chordHold, !twoFingers, !takenBack, PressDown.count < 2 else { return }
+            guard token == chordHold, mayEdit else { return }
             guard case .lasso = drag else { return }
             if let f = selectFinger, abs(f.x - p.x) > 8 || abs(f.y - p.y) > 8 { return }
             let at = snap(beat(forX: p.x))
@@ -771,7 +788,7 @@ struct NoteGrid: View {
     /// scrolls under a finger held at an edge carries them on (Model/EdgeScroll.swift ›
     /// NoteMoveScroll). Called by the drag and again whenever the roll scrolls during it.
     private func moveStep(_ originals: [UUID: MidiNote]) {
-        guard let travel = moveDrag, let start = moveScrollStart else { return }
+        guard mayEdit, let travel = moveDrag, let start = moveScrollStart else { return }
         let t = NoteMoveScroll.translation(drag: travel, scrolledBeats: scrollBeats - start.beats,
                                            scrolledRows: scrollRows - start.rows, pointsPerBeat: ppb, rowHeight: rowH)
         // Nothing changes until the drag really moves (a tap stays a tap).
@@ -817,7 +834,7 @@ struct NoteGrid: View {
 
     /// The roll scrolled during a move (a finger held at an edge): the notes follow.
     private func scrolledUnderMove() {
-        if case let .move(_, originals) = drag { moveStep(originals) }
+        if mayEdit, case let .move(_, originals) = drag { moveStep(originals) }
     }
 
     /// Every note the move auditioned stops.
@@ -825,24 +842,32 @@ struct NoteGrid: View {
 
     /// Two fingers came down: undo the first finger's edit (no undo step, nothing saved) and put
     /// the selection back, so the scroll never moves, adds, cuts or selects notes.
-    private func takeBack() {
-        if case .none = drag {} else {
-            session.cancelGesture()
+    private func takeBack(restoreSelection: Bool = true, blockPress: Bool = true) {
+        // Only the FIRST cancellation of this grid's active transaction restores selection.
+        // An idle scroll must never restore a selection snapshot from the last trim or move.
+        if restoreSelection && blockPress && press.sequence == nil && press.isRefused(sequence: PressDown.rollSequence) { return }
+        let wasPressed = press.sequence != nil
+        let owned = session.cancelRollEdit(editOwner)
+        if owned && restoreSelection {
             session.selectedNoteIDs = selectionAtStart
             session.rollMarquee = marqueeAtStart
         }
-        takenBack = true
+        press.cancel(sequence: PressDown.rollSequence, block: blockPress)
         stopAudition()
         stopSelectAudition()
+        session.cancelRollAuditions(trackID: track.id)
         chordHold += 1
         chordHoldOpened = false
-        drag = .done
+        drag = .none
         selectFinger = nil
-        EdgeScroller.shared.stop()
+        if owned || wasPressed { EdgeScroller.shared.stop() }
         stampAt = nil
         endPaint()
         copyIDs = [:]; lastMoved = [:]
         moveDrag = nil; moveScrollStart = nil
+        pressedNote = nil; heardPitches = []
+        trimLive = false; trimAligned = false
+        selectionAtStart = []; marqueeAtStart = nil
     }
 
     /// The dragged notes where they go now: a move (the notes themselves) or, with Shift (or ⌥)
@@ -860,16 +885,23 @@ struct NoteGrid: View {
 
     private var mainGesture: some Gesture {
         DragGesture(minimumDistance: 0)
+            .updating($gestureActive) { _, active, _ in active = true }
             .onChanged { g in
-                if takenBack { return }
-                if twoFingers || PressDown.count >= 2 || PressDown.multiTouched { takeBack(); return }
-                // A trackpad / mouse two-finger scroll reaches this drag with nothing pressed: a
-                // scroll, never a note edit (PressDown, UI/ToolCursor.swift).
+                if multiTouch { takeBack(); return }
+                guard PressDown.isDown else { return }
+                // A new physical press after UIKit cancelled the old drag without an end:
+                // take the old transaction back first; the new press may immediately edit.
+                if let old = press.sequence, old != PressDown.rollSequence {
+                    takeBack(blockPress: false)
+                }
+                guard press.admit(sequence: PressDown.rollSequence, start: g.startLocation,
+                                  pressed: PressDown.isDown, multi: multiTouch) else { return }
                 if case .none = drag {
-                    pressedAtStart = PressDown.isDown
-                    if !PressDown.dragIsEdit(pressed: pressedAtStart) { return }
                     // A wheel turn still setting note lengths ends here: its own undo step.
                     RollWheelTake.finish(session)
+                } else if !mayEdit {
+                    // A focus change or a different editor has already released this transaction.
+                    return
                 }
                 switch drag {
                 case .none:
@@ -886,7 +918,7 @@ struct NoteGrid: View {
                     shiftAtStart = session.shiftHeld
                     pressedNote = nil
                     marqueeAtStart = session.rollMarquee
-                    session.beginGesture()
+                    guard session.beginRollEdit(editOwner) else { press.cancel(sequence: PressDown.rollSequence); return }
                     // The action is the one the pointer shows here (RollPointerRule, Model/CursorRules.swift).
                     let hitAt = hit(at: g.startLocation)
                     let hitNote = hitAt?.note
@@ -920,8 +952,7 @@ struct NoteGrid: View {
                             // Each piece is its own note and plays its own note-on.
                             let cut = RollGeometry.scissorsBeat(beat(forX: g.startLocation.x), step: step, cell: session.rollSnapValue == .cell) - region.startBeats + region.offsetBeats
                             let ids: Set<UUID> = session.selectedNoteIDs.contains(n.id) ? session.selectedNoteIDs : [n.id]
-                            session.splitNotes(ids, regionID: region.id, trackID: track.id, atContentBeat: cut)
-                            drag = .done
+                            drag = .cut(ids, cut)
                             return
                         }
                         pressedNote = n.id
@@ -985,14 +1016,23 @@ struct NoteGrid: View {
                     stampAt = stampSpot(g.location)
                 case .paint:
                     paintTo(g.location)
-                case .erase, .done:
+                case .erase, .cut, .done:
                     break
                 }
             }
             .onEnded { g in
+                // An old/cancelled sequence (including the late end after a two-finger lift)
+                // cannot tap, commit, restore selection or stop another drag's edge scroll.
+                guard press.matches(sequence: PressDown.rollSequence, start: g.startLocation) else { return }
+                if multiTouch { takeBack(); return }
+                guard press.end(sequence: PressDown.rollSequence, start: g.startLocation, multi: multiTouch) else { return }
                 stopAudition()
                 EdgeScroller.shared.stop()
                 chordHold += 1
+                // A press outside the grid or one refused by another transaction owns no edit.
+                guard session.rollEditOwner == editOwner else {
+                    drag = .none; selectFinger = nil; return
+                }
                 if chordHoldOpened {
                     // The hold opened Next Chord: no tap, no selection change.
                     chordHoldOpened = false
@@ -1000,15 +1040,6 @@ struct NoteGrid: View {
                     drag = .none; selectFinger = nil
                     return
                 }
-                if takenBack || twoFingers {
-                    // The touch became a two-finger scroll / zoom: no tap, no locate, no edit.
-                    if !takenBack { takeBack() }
-                    takenBack = false
-                    drag = .none; selectFinger = nil; stampAt = nil; copyIDs = [:]; lastMoved = [:]
-                    return
-                }
-                // A scroll's drag (nothing was pressed, nothing started): no tap, no edit.
-                if case .none = drag, !pressedAtStart { return }
                 if case .paint = drag {
                     // Paint: the whole stroke is one undo step (nothing painted: no step).
                     if paintNotes.isEmpty { session.endGesture(label: "Paint notes") }
@@ -1029,6 +1060,11 @@ struct NoteGrid: View {
                     return
                 }
                 let moved = abs(g.translation.width) > 4 || abs(g.translation.height) > 4
+                if case let .cut(ids, beat) = drag {
+                    session.splitNotes(ids, regionID: region.id, trackID: track.id, atContentBeat: beat)
+                    drag = .none
+                    return
+                }
                 if case let .erase(id) = drag {
                     if !moved, let id {
                         session.updateNotes(regionID: region.id, trackID: track.id, commit: true, label: "Erase note") { $0.removeAll { $0.id == id } }
@@ -1058,7 +1094,7 @@ struct NoteGrid: View {
                     session.rollMarquee = nil
                 }
                 switch drag {
-                case .none, .done, .stamp, .paint, .erase: session.endGesture(label: "Edit notes")
+                case .none, .done, .stamp, .paint, .erase, .cut: session.endGesture(label: "Edit notes")
                 case .marquee:
                     if !moved { session.rollMarquee = nil }
                     session.endGesture(label: "Select")

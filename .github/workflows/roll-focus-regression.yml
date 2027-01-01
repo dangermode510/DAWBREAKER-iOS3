@@ -1,0 +1,39 @@
+name: Piano roll focus, scrolling and audition regression
+on:
+  pull_request:
+    paths:
+      - 'DAWBREAKER.swiftpm/Editors/Roll*.swift'
+      - 'DAWBREAKER.swiftpm/Editors/PianoRollView.swift'
+      - 'DAWBREAKER.swiftpm/Model/RollEditPress.swift'
+      - 'DAWBREAKER.swiftpm/Model/Session+Notes.swift'
+      - 'DAWBREAKER.swiftpm/Model/Session+Controls.swift'
+      - 'DAWBREAKER.swiftpm/Model/Session.swift'
+      - 'DAWBREAKER.swiftpm/Model/RegionSelection.swift'
+      - 'DAWBREAKER.swiftpm/Model/SelectionLinks.swift'
+      - 'DAWBREAKER.swiftpm/Engine/MidiTrackPlayer.swift'
+      - 'DAWBREAKER.swiftpm/Engine/AudioEngine.swift'
+      - 'DAWBREAKER.swiftpm/UI/ToolCursor.swift'
+      - 'DAWBREAKER.swiftpm/Tests/RollJoinSessionSelfTest.swift'
+      - 'DAWBREAKER.swiftpm/Tests/TrackPlaybackSelfTest.swift'
+      - 'tools/rollfocus/**'
+      - 'tools/rollselect/**'
+      - '.github/workflows/roll-focus-regression.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  roll-focus:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: swiftc --version
+      - run: sh tools/rollfocus/check.sh
+      - run: sh tools/rollselect/check.sh
+      - run: sh tools/rollkeys/check.sh
+      - run: sh tools/rolljoin/check.sh
+      - run: sh tools/rollwheel/check.sh
+      - run: sh tools/twofingertap/check.sh
+      - run: sh tools/trackpad/check.sh

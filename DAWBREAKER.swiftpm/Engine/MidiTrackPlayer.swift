@@ -384,19 +384,43 @@ final class AuditionRing {
     private var head = 0, count = 0
     private let capacity: Int
     private let lock = RealtimeLock()
+    // Only the final desired state of a pitch can reach a block. A short preview that
+    // finished before an inactive/blocked player next renders must never replay later.
+    // In particular, a queued on+off at frame zero must not become off+on in MIDI sorting.
+    private var pendingIndex = [Int](repeating: -1, count: 128)
+    private var wanted = [Bool](repeating: false, count: 128)
 
     init(capacity: Int = 256) {
-        self.capacity = capacity
-        items = Array(repeating: Item(), count: capacity)
+        self.capacity = max(128, capacity)
+        items = Array(repeating: Item(), count: self.capacity)
+    }
+
+    private func pushLocked(pitch: Int, velocity: Int) {
+        let item = Item(pitch: UInt8(pitch), velocity: UInt8(velocity))
+        if pendingIndex[pitch] >= 0 {
+            items[pendingIndex[pitch]] = item
+        } else {
+            // At most one entry per MIDI pitch, so a release can never overflow.
+            let index = (head + count) % capacity
+            items[index] = item
+            pendingIndex[pitch] = index
+            count += 1
+        }
+        wanted[pitch] = velocity > 0
     }
 
     /// Main thread.
     func push(pitch: Int, velocity: Int) {
-        let item = Item(pitch: UInt8(max(0, min(127, pitch))), velocity: UInt8(max(0, min(127, velocity))))
+        let p = max(0, min(127, pitch)), v = max(0, min(127, velocity))
+        lock.withLock { pushLocked(pitch: p, velocity: v) }
+    }
+
+    /// Main thread, edit/focus cancellation. Changes only audition notes, never the
+    /// live keyboard or arrangement. Pending attacks become releases and held notes
+    /// are released on the next playable block, even if focus returns first.
+    func cancel() {
         lock.withLock {
-            guard count < capacity else { return }
-            items[(head + count) % capacity] = item
-            count += 1
+            for p in 0..<128 where wanted[p] { pushLocked(pitch: p, velocity: 0) }
         }
     }
 
@@ -405,7 +429,9 @@ final class AuditionRing {
         guard lock.tryLock() else { return }
         var n = 0
         while count > 0 && n < limit {
-            body(items[head])
+            let item = items[head]
+            pendingIndex[Int(item.pitch)] = -1
+            body(item)
             head = (head + 1) % capacity
             count -= 1
             n += 1
