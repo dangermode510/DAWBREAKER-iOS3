@@ -41,7 +41,7 @@ import Foundation
         // A closed project: its file goes, the open project stays; picked, it is let go.
         deck.select(a.url)
         s.deleteProject(at: a.url)
-        check(!fm.fileExists(atPath: a.url.path) && deck.projectURL == nil && deck.song == nil,
+        check(!fm.fileExists(atPath: a.url.path) && deck.projectURL == nil && deck.song == nil && deck.arrangementPreview == nil,
               "R PROJECTS: deleting a project must remove its file and unpick it")
         check(s.project.id == c.id, "R PROJECTS: deleting a closed project must leave the open one open")
         // The open project: file + autosave gone, no other tape opens.
@@ -75,7 +75,54 @@ import Foundation
             check(s.studioIsParked && s.store.listProjects().count == 1, "R PROJECTS: return to manager closes the saved song without creating a tape")
         } catch { check(false, "R PROJECTS: saved Untitled fixture failed \(error)") }
 
-        // A readable version of a corrupt primary remains visible and explicitly openable.
+        // Thumbnail is made from the selected disk tape, not the parked studio.
+        // The audio source has metadata but is missing on disk: picking must not load it.
+        var snapshot = Project.new(name: "Arrangement Preview")
+        snapshot.timeSignature.beatsPerBar = 3
+        var midi = Track(name: "No names drawn", kind: .midi)
+        midi.color = .green
+        midi.regions = [Region(kind: .midi, name: "MIDI", startBeats: 3, lengthBeats: 2)]
+        var audio = Track(name: "No names drawn either", kind: .audio)
+        audio.color = .blue
+        let missing = AudioClip(name: "Missing source", fileName: "preview-missing.wav",
+                                sampleRate: 48000, frames: 144000, channels: 2)
+        snapshot.audioClips = [missing]
+        var take = Region(kind: .audio, name: "Missing source", startBeats: 9, lengthBeats: 6, audioClipID: missing.id)
+        take.color = .orange
+        audio.regions = [take]
+        snapshot.tracks = [midi, audio]
+        do {
+            try s.store.save(snapshot)
+            let url = s.store.url(for: snapshot)
+            let originalBytes = try Data(contentsOf: url)
+            let parkedID = s.project.id
+            deck.select(url)
+            let image = deck.arrangementPreview
+            check(image?.projectID == snapshot.id && image?.trackCount == 2 &&
+                  image?.rows.map(\.color) == [.green, .blue] && image?.regionCount == 2 &&
+                  image?.rows[0].clips.first?.kind == .midi && image?.rows[0].clips.first?.start == 3 &&
+                  image?.rows[1].clips.first?.kind == .audio && image?.rows[1].clips.first?.end == 15 &&
+                  image?.rows[1].clips.first?.color == .orange && image?.bars == 5,
+                  "R PROJECT PREVIEW: track order, colours, MIDI/audio ranges and actual meter from disk")
+            check(s.studioIsParked && s.project.id == parkedID && (try? Data(contentsOf: url)) == originalBytes,
+                  "R PROJECT PREVIEW: selecting is read-only and the studio remains parked")
+            snapshot.tracks[1].regions[0].startBeats = 18
+            // No alias to the mutable project value; only a subsequent persisted selection refreshes.
+            check(deck.arrangementPreview == image, "R PROJECT PREVIEW: unsaved model edits do not change the snapshot")
+            try s.store.save(snapshot)
+            deck.select(url)
+            check(deck.arrangementPreview?.rows[1].clips.first?.start == 18 &&
+                  deck.arrangementPreview?.bars == 8 && s.project.id == parkedID,
+                  "R PROJECT PREVIEW: selecting again after save refreshes edited clip positions")
+            deck.clearSelection()
+            check(deck.arrangementPreview == nil, "R PROJECT PREVIEW: clearing selection also clears the miniature")
+            deck.select(url)
+            s.deleteProject(at: url)
+            check(deck.arrangementPreview == nil && deck.projectURL == nil,
+                  "R PROJECT PREVIEW: deleting selected tape cannot leave a stale miniature")
+        } catch { check(false, "R PROJECT PREVIEW: saved fixture failed \(error)") }
+
+
         var damaged = Project.new(name: "Recoverable Tape")
         damaged.tempo = 103
         do {
@@ -88,7 +135,7 @@ import Foundation
             check(preview?.recoverable == true && preview?.project.id == damaged.id && s.studioIsParked,
                   "R PROJECTS: unreadable tape with a valid backup stays visible without loading")
             deck.select(url)
-            check(deck.projectURL?.lastPathComponent == url.lastPathComponent && deck.song?.tempo == 103,
+            check(deck.projectURL?.lastPathComponent == url.lastPathComponent && deck.song?.tempo == 103 && deck.arrangementPreview?.projectID == damaged.id,
                   "R PROJECTS: recovery metadata selects the actual saved tape")
             var opened = false
             deck.openSong(url) { opened = true }
