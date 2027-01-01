@@ -190,6 +190,8 @@ final class TapeCassetteModule: FXModule {
                      .steps("tc.type", label: "TYPE", names: ["TYPE I", "TYPE II", "TYPE IV"], defaultIndex: 1), .bypass("tc.bypass")],
         dryWetIsCorrelated: true, make: { TapeCassetteModule(descriptor: TapeCassetteModule.descriptor) })
     private let osL = Oversampler2x(), osR = Oversampler2x()
+    private let innerL = Oversampler2x(), innerR = Oversampler2x()
+    private var halfAlignL: Float = 0, halfAlignR: Float = 0
     private var preEmph = DAWStereoBiquad(), deEmph = DAWStereoBiquad(), bump = DAWStereoBiquad(), lp = DAWStereoBiquad(), lp2 = DAWStereoBiquad(), hp = DAWStereoBiquad()
     private var hissF = DAWStereoBiquad()
     private let dl = DelayLine(), dr = DelayLine()
@@ -197,12 +199,12 @@ final class TapeCassetteModule: FXModule {
     private var flutterNoise = AudioRandom(seed: 0x7EE1_0042), hissNoise = AudioRandom(seed: 0x0BAD_C0DE)
     private var flutterLP = DAWOnePole()
     private var inG = Glide(1), drive = Glide(1), outG = Glide(1), wowD = Glide(0), flutD = Glide(0), hiss = Glide(0)
-    override var latencySamples: Int { Oversampler2x.latency }
+    override var latencySamples: Int { Oversampler2x.latency + (Oversampler2x.latency + 1) / 2 }
     override func prepareFX() {
         dl.prepare(maxSeconds: 0.05, sampleRate: sampleRate); dr.prepare(maxSeconds: 0.05, sampleRate: sampleRate)
         flutterLP.setLowpass(frequency: 12, sampleRate: sampleRate)
     }
-    override func reset() { super.reset(); osL.reset(); osR.reset(); preEmph.reset(); deEmph.reset(); bump.reset(); lp.reset(); lp2.reset(); hp.reset(); hissF.reset(); dl.reset(); dr.reset() }
+    override func reset() { super.reset(); osL.reset(); osR.reset(); innerL.reset(); innerR.reset(); halfAlignL = 0; halfAlignR = 0; preEmph.reset(); deEmph.reset(); bump.reset(); lp.reset(); lp2.reset(); hp.reset(); hissF.reset(); dl.reset(); dr.reset() }
     override func update() {
         let fs = sampleRate, f2 = fs * 2
         let type = step(I.type)
@@ -247,11 +249,13 @@ final class TapeCassetteModule: FXModule {
                 push[i] = drive.next(); room[i] = headroomG.next()
                 l0[i] *= gi; r0[i] *= gi
             }
-            // The tape, at twice the rate (Native/Saturation.cpp): pre-emphasis, the soft
-            // transfer pushed by SATURATION against the type's headroom, de-emphasis.
+            // Tape transfer alone at 4x, pre-/de-emphasis still 2x. The inner FIR plus
+            // one 2x sample aligns the host's integer 35-frame latency.
             Oversampler2x.oversampled(osL, l0, osR, r0, n) { wl, wr, _ in
-                daw_tape_2x(&preEmph.l.native, &deEmph.l.native, push, room, wl, n)
-                daw_tape_2x(&preEmph.r.native, &deEmph.r.native, push, room, wr, n)
+                var nl = innerL.native, nr = innerR.native
+                daw_tape_4x(&preEmph.l.native, &deEmph.l.native, &nl, &halfAlignL, push, room, wl, n)
+                daw_tape_4x(&preEmph.r.native, &deEmph.r.native, &nr, &halfAlignR, push, room, wr, n)
+                innerL.native = nl; innerR.native = nr
             }
             for i in 0..<n {
                 var l = l0[i], r = r0[i]
