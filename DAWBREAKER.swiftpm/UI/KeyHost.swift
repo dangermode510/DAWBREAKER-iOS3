@@ -145,7 +145,9 @@ struct KeyHost: UIViewRepresentable {
         var chordTypingActive = false {
             didSet {
                 guard chordTypingActive != oldValue else { return }
-                releaseAll()
+                // Release the port that actually owns the held notes, not the newly
+                // selected mode. Chord credits and downstream live note identities differ.
+                releaseAll(chord: oldValue)
                 refreshKeyCommands()
             }
         }
@@ -795,11 +797,15 @@ struct KeyHost: UIViewRepresentable {
             session?.resetPlaySurfaceExpression()
         }
 
-        private func releaseAll() {
+        private func releaseAll(chord: Bool? = nil) {
             releaseExpressionKeys()
             session?.playSurfaceHeldChordInputs.removeAll()
             if let session { session.nitrousPerformance.releaseAll(session: session) }
-            for pitch in heldPitchCounts.keys { session?.liveNoteOff(pitch) }
+            if chord ?? chordTypingActive {
+                session?.liveChordOff(Array(heldPitchCounts.keys))
+            } else {
+                for pitch in heldPitchCounts.keys { session?.liveNoteOff(pitch) }
+            }
             held.removeAll(keepingCapacity: true)
             heldPitchCounts.removeAll(keepingCapacity: true)
         }
