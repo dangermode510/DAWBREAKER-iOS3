@@ -145,7 +145,7 @@ struct NewTapeWindow: View {
             if let problem {
                 Text(problem).font(.system(size: 14, weight: .semibold)).foregroundStyle(Analog.recordRed)
                     .padding(.leading, compact ? 0 : Self.labelWidth + 14)
-                    .accessibilityLabel("Name refused: \(problem)")
+                    .accessibilityLabel("Project creation failed: \(problem)")
             }
         }
     }

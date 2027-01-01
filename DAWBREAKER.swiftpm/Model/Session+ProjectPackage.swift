@@ -6,12 +6,16 @@ import Foundation
 extension Session {
     /// Writes the song and every sound it uses into one folder in Bounces and offers it to share.
     /// The song on the deck is not changed.
-    func exportProjectPackage() {
-        var song = songToWrite()
+    func exportProjectPackage(savedSong: Project? = nil, locator: ClipLocator? = nil,
+                              completion: ((URL?, String) -> Void)? = nil) {
+        // Projects exports the selected saved value, not the arrangement's identity or
+        // live plug-in state. A private locator holds its referenced sounds during packing.
+        var song = savedSong ?? songToWrite()
         let audio = store.audioFolder
         // Where each clip's sound is now: the Audio folder, or its own place (referenced).
         let sources: [(id: UUID, url: URL?)] = song.audioClips.map { c in
-            (c.id, playableClipURL(c))
+            (c.id, savedSong == nil ? playableClipURL(c) :
+                (c.isReferenced ? locator?.url(c.id) : InputPath.inside(audio, c.fileName, media: true)))
         }
         var names: [String] = []
         for c in song.allChannels {
@@ -22,7 +26,7 @@ extension Session {
         }
         let mediaNames = names
         let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
-        let folder = bounceFileURL(suffix: "").deletingLastPathComponent()
+        let folder = store.documents.appendingPathComponent("Bounces", isDirectory: true)
             .appendingPathComponent(ProjectPackage.folderName(song: song.name, stamp: stamp + "-" + UUID().uuidString.prefix(8)), isDirectory: true)
         let store = self.store
         flash("PACKING \(song.name.uppercased())…")
@@ -73,11 +77,14 @@ extension Session {
                 guard let self else { return }
                 switch result {
                 case .success(let url):
-                    self.exportURL = url
-                    self.flash(missing == 0 ? "PACKAGE READY — \(url.lastPathComponent.uppercased())"
-                                            : "PACKAGE READY — \(missing) OFFLINE SOUND\(missing == 1 ? "" : "S") LEFT OUT")
+                    let message = missing == 0 ? "PACKAGE READY — \(url.lastPathComponent.uppercased())"
+                                               : "PACKAGE READY — \(missing) OFFLINE SOUND\(missing == 1 ? "" : "S") LEFT OUT"
+                    if let completion { completion(url, message) }
+                    else { self.exportURL = url; self.flash(message) }
                 case .failure(let e):
-                    self.flash("PACKAGE FAILED — \(e.localizedDescription.uppercased())")
+                    let message = "PACKAGE FAILED — \(e.localizedDescription.uppercased())"
+                    if let completion { completion(nil, message) }
+                    else { self.flash(message) }
                 }
             }
         }

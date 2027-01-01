@@ -121,19 +121,15 @@ extension Session {
 
     // MARK: Creating
 
-    /// Create New Track: `count` tracks of `type` (1 and up, no upper limit) at the bottom, all
-    /// in one undo step. They come out selected, the first one focused and in view; then the
-    /// Library, Play Surface or Step Sequencer window opens as the options say. Returns the new
-    /// tracks' ids (a step sequencer's main only).
-    @discardableResult
-    func createNewTracks(_ type: NewTrackType, count: Int, options o: NewTrackOptions) -> [UUID] {
-        let n = max(1, count)
+    /// Construct MIDI/audio tracks without modifying the current song or the engine.
+    /// New Tape uses the same factory before its first atomic save.
+    func plannedPlainTracks(_ type: NewTrackType, count n: Int, options o: NewTrackOptions,
+                            startingAt firstNumber: Int) -> [Track] {
         var added: [Track] = []
-        var ids: [UUID] = []
         switch type {
         case .midi:
             let patch = newMIDIPatch(o)
-            let names = NewTrackNames.numbered("MIDI", from: project.tracks.count + 1, count: n)
+            let names = NewTrackNames.numbered("MIDI", from: firstNumber, count: n)
             for i in 0..<n {
                 var t = Track(name: names[i], kind: .midi)
                 t.color = .green
@@ -151,10 +147,9 @@ extension Session {
                 t.midiInputDevice = o.midiInputDevice
                 added.append(t)
             }
-            ids = added.map(\.id)
         case .audio:
             let patch = newAudioPatch(o)
-            let names = NewTrackNames.numbered("AUDIO", from: project.tracks.count + 1, count: n)
+            let names = NewTrackNames.numbered("AUDIO", from: firstNumber, count: n)
             let inputs = NewTrackInputs.plan(count: n, format: newAudioFormat(o), first: newAudioMonoInput(o),
                                              ascending: o.ascending, deviceChannels: AudioDevices.inputChannels)
             for i in 0..<n {
@@ -164,6 +159,23 @@ extension Session {
                 t.audioInput = inputs[i]
                 added.append(t)
             }
+        case .sequencer: return []
+        }
+        return added
+    }
+
+    /// Create New Track: `count` tracks of `type` (1 and up, no upper limit) at the bottom, all
+    /// in one undo step. They come out selected, the first one focused and in view; then the
+    /// Library, Play Surface or Step Sequencer window opens as the options say. Returns the new
+    /// tracks' ids (a step sequencer's main only).
+    @discardableResult
+    func createNewTracks(_ type: NewTrackType, count: Int, options o: NewTrackOptions) -> [UUID] {
+        let n = max(1, count)
+        var added: [Track] = []
+        var ids: [UUID] = []
+        switch type {
+        case .midi, .audio:
+            added = plannedPlainTracks(type, count: n, options: o, startingAt: project.tracks.count + 1)
             ids = added.map(\.id)
         case .sequencer:
             guard let kit = newSequencerKit(o) else { flash("NO KITS FOUND IN THIS BUILD"); return [] }

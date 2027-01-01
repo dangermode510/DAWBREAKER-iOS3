@@ -25,16 +25,34 @@ grep -q 'guard saveBeforeLeaving() else { return false }' "$app/Model/Session+Fi
 grep -q 'guard saveBeforeLeaving() else' "$app/Model/Session+Templates.swift"
 grep -q 'guard session.saveBeforeLeaving() else' "$app/Model/Session+LiveLAN.swift"
 grep -q 'guard save() else { return }' "$app/Model/Session+ProjectVersions.swift"
-grep -q 'guard session.load(projectAt: url) else { return }' "$app/Model/ProjectsDeck.swift"
+grep -q 'guard session.load(projectAt: url) else {' "$app/Model/ProjectsDeck.swift"
 grep -q 'self.autosaveGeneration == generation' "$app/Model/Session+Files.swift"
 grep -q 'if !saveRenamedHistoryState(p) { return false }' "$app/Model/Session.swift"
 grep -q 'ProjectIntegrity.problem(tempo: tempo' "$app/Model/Project.swift"
 echo 'project integrity entry-point guards passed'
-# User-triggered navigation must offer recovery without opening Projects until save succeeds.
+# The manager can open despite a refused save, but never retires or replaces that draft.
+# Only explicit studio Save offers the old Save As alert; Resume returns to protected work.
 grep -q 'if offerCopyOnRefusal, error is ImportLimits.Refused { savingProjectAs = true }' "$app/Model/Session+Files.swift"
-grep -q 'if session.saveBeforeLeaving(offerCopyOnRefusal: true) { showOpen = true }' "$app/UI/ShellBars.swift"
-grep -q 'if session.saveBeforeLeaving(offerCopyOnRefusal: true) { showOpen = true }' "$app/UI/AltShell.swift"
-grep -q 'case "Open Project": if session.saveBeforeLeaving(offerCopyOnRefusal: true) { showOpen = true }' "$app/UI/Shortcuts.swift"
+grep -q 'if !session.waitsForExport("OPENING PROJECTS") { showOpen = true }' "$app/UI/ShellBars.swift"
+grep -q 'if !session.waitsForExport("OPENING PROJECTS") { showOpen = true }' "$app/UI/AltShell.swift"
+grep -q 'case "Open Project": if !session.waitsForExport("OPENING PROJECTS") { showOpen = true }' "$app/UI/Shortcuts.swift"
 grep -q 'Could not save the original:' "$app/UI/ProjectRenameAlert.swift"
-echo 'interactive save recovery routes passed'
+grep -q 'if saveBeforeLeaving() { parkStudio() }' "$app/Model/Session+Files.swift"
+grep -q 'guard !studioIsParked else { return true }' "$app/Model/Session+Files.swift"
+grep -q 'session.enterProjectsManager()' "$app/UI/ProjectsView.swift"
+grep -q 'Resume unsaved project' "$app/UI/ProjectsView.swift"
+python3 - "$app" <<'GUARD'
+from pathlib import Path
+import sys
+root = Path(sys.argv[1])
+templates = (root / "Model/Session+Templates.swift").read_text()
+body = templates.split("func createProject(_ plan: NewProjectPlan)", 1)[1].split("/// Save As", 1)[0]
+assert body.index("try store.save(song)") < body.index("startSong(song)")
+view = (root / "UI/ProjectsView.swift").read_text()
+body = view.split("private func createTape(", 1)[1].split("private func delete(", 1)[0]
+assert body.index("if let problem = session.createProject(plan) { return problem }") < body.index("isPresented = false")
+assert "deck.tapePreview(url)" in view and "deck.openSong(url)" in view
+print("save-before-open and backup recovery routes passed")
+GUARD
+echo 'interactive save recovery routes passed' 
 grep -q 'if s.save(offerCopyOnRefusal: true) { s.flash("SAVED") }' "$app/UI/CommandPaletteView.swift"

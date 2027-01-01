@@ -89,18 +89,48 @@ extension Session {
 
     func didSave(_ p: Project) {
         autosaveGeneration &+= 1
+        managerPlaceholderID = nil
         lastWritten = p
         lastSongOnDisk = p
         autosave.wrote()
         lastSaveError = nil
     }
 
-    /// Do not discard a dirty deck if its save fails.
+    /// A clean parked studio is not a project, even if an actual saved tape is named Untitled.
+    var studioIsParked: Bool { managerPlaceholderID == project.id && project == lastWritten }
+
+    /// File identity, not the display name, identifies the actual active tape.
+    func isCurrentSavedTape(_ url: URL) -> Bool {
+        guard !studioIsParked, ProjectStore.sameTapeLocation(store.url(for: project), url),
+              let saved = try? store.load(url) else { return false }
+        return saved.id == project.id
+    }
+
+    /// Do not discard a dirty deck if its save fails. A mere filename collision is not
+    /// evidence that the placeholder belongs to that file.
     @discardableResult
     func saveBeforeLeaving(offerCopyOnRefusal: Bool = false) -> Bool {
+        guard !studioIsParked else { return true }
         guard !project.tracks.isEmpty || (lastWritten.map { project != $0 } ?? false) ||
-              FileManager.default.fileExists(atPath: store.url(for: project).path) else { return true }
+              FileManager.default.fileExists(atPath: store.url(for: project).path) ||
+              FileManager.default.fileExists(atPath: store.autosaveURL(for: project.id).path) else { return true }
         return save(offerCopyOnRefusal: offerCopyOnRefusal)
+    }
+
+    /// Projects is a tape manager, not the arrangement. After a successful save it
+    /// releases the active song. On failure the live draft remains available to resume.
+    func enterProjectsManager() {
+        guard !studioIsParked else { return }
+        stop()
+        if saveBeforeLeaving() { parkStudio() }
+    }
+
+    func parkStudio() {
+        startSong(Project.new())
+        managerPlaceholderID = project.id
+        lastWritten = project
+        lastSongOnDisk = nil
+        autosave.wrote()
     }
 
     /// Opens a saved song (the one on the deck is saved first), or its newer autosave.
@@ -134,6 +164,7 @@ extension Session {
     /// track windows where they were left, and the view it was left in (else the first track
     /// focused, the playhead at the start).
     func startSong(_ p: Project) {
+        managerPlaceholderID = nil
         liveLAN?.beforeStartingAnotherProject()
         releaseHeldHotCueMIDIControls()
         hotCueMIDILearn = nil
@@ -277,6 +308,8 @@ extension Session {
 
     /// Writes the autosave with every live plug-in state now (`wait`: before returning).
     func writeAutosave(wait: Bool) {
+        guard !studioIsParked, !(projectsPageShowing && projectsDeck.dubbing) else { return }
+        managerPlaceholderID = nil
         let snapshot = project
         let p = songToWrite()
         guard p != lastSongOnDisk else { return }
@@ -303,33 +336,25 @@ extension Session {
     /// another song is opened) and its autosave written, every plug-in's state included, so
     /// reopening or recovering it brings back everything.
     func appLeaving() {
+        guard !studioIsParked, !(projectsPageShowing && projectsDeck.dubbing) else { return }
         saveBeforeLeaving()
         writeAutosave(wait: true)
     }
 
-    /// Deletes a saved project: its file and its autosave.
-    /// Deleting the project that is open first opens the
-    /// newest other project, or a new empty "Untitled" when it was the last one, so nothing
-    /// saves the deleted project back. Returns the file of the project open afterwards.
+    /// Deletion never opens another song and never creates an unsolicited Untitled tape.
+    /// Preserve the live studio if the disk deletion fails.
     @discardableResult
-    func deleteProject(at url: URL) -> URL {
-        let target = url.standardizedFileURL
+    func deleteProject(at url: URL) -> Bool {
+        let isOpen = isCurrentSavedTape(url)
         let doomedID = (try? store.load(url))?.id
-        let isOpen = store.url(for: project).standardizedFileURL == target
-        if isOpen {
-            stop()
-            store.deleteProject(url, id: doomedID ?? project.id)
-            if let next = store.listProjects().first(where: { $0.standardizedFileURL != target }) {
-                startSong((try? store.loadLatest(next)) ?? Project.new())
-            } else {
-                startSong(newSong(named: ProjectRename.firstFree(takenStems: store.projectStems())))
-                save()
-            }
-        } else {
-            store.deleteProject(url, id: doomedID)
+        if isOpen { stop() }
+        guard store.deleteProject(url, id: doomedID) else {
+            flash("PROJECT COULD NOT BE DELETED")
+            return false
         }
+        if isOpen { parkStudio() }
         projectsDeck.forget(projectAt: url)
-        return store.url(for: project)
+        return true
     }
 
     /// Recover: the autosave's song, with every plug-in state and the view it held.

@@ -19,6 +19,7 @@ final class ProjectsDeck: ObservableObject {
     @Published private(set) var projectURL: URL?
     @Published private(set) var song: Project?
     @Published private(set) var dubbing = false
+    @Published private(set) var packing = false
     /// A short note on the page (dub done, empty song…), cleared after a few seconds.
     @Published private(set) var message: String?
 
@@ -45,9 +46,15 @@ final class ProjectsDeck: ObservableObject {
 
     /// A tape was tapped: only its file is read.
     func select(_ url: URL) {
-        guard url.standardizedFileURL != projectURL?.standardizedFileURL || song == nil else { return }
-        projectURL = url
-        song = readSong(url)
+        // Re-read even for the same selection (rename/import/save may have changed it).
+        if let preview = tapePreview(url) {
+            song = preview.project
+            projectURL = url
+            if preview.recoverable { say("SAVED FILE UNREADABLE — OPEN TO RECOVER A BACKUP") }
+        } else {
+            clearSelection()
+            say("SAVED PROJECT FILE COULD NOT BE READ")
+        }
     }
 
     /// OPEN PROJECT / double-tap: the song goes into the arrangement, the only way a song loads
@@ -55,19 +62,42 @@ final class ProjectsDeck: ObservableObject {
     func openSong(_ url: URL, then: @escaping () -> Void) {
         whenIdle(note: "OPENING AFTER THE DUB") { [weak self] in
             guard let session = self?.session else { return }
-            if session.store.url(for: session.project).standardizedFileURL != url.standardizedFileURL {
-                guard session.load(projectAt: url) else { return }
+            guard let safe = InputPath.inside(session.store.documents, url.lastPathComponent),
+                  ProjectStore.sameTapeLocation(safe, url) else {
+                self?.say("SAVED PROJECT FILE COULD NOT BE READ")
+                return
+            }
+            // A launch placeholder may share the filename Untitled with a real saved
+            // project. Open the disk tape explicitly, never infer identity from its name.
+            guard session.load(projectAt: url) else {
+                self?.say(session.lastSaveError ?? "PROJECT COULD NOT BE OPENED")
+                return
             }
             then()
         }
     }
 
-    /// The song at `url` as Open would show it (its file, or its newer autosave). The open song
-    /// before it was ever saved has no file: it is read from memory.
+    /// Metadata for a real saved tape, including a readable version of a damaged primary.
+    /// This does not load any plug-in or grant permission to overwrite the original.
+    func tapePreview(_ url: URL) -> (project: Project, recoverable: Bool)? {
+        guard let session, let safe = InputPath.inside(session.store.documents, url.lastPathComponent),
+              ProjectStore.sameTapeLocation(safe, url) else { return nil }
+        if let saved = try? session.store.loadLatest(safe) { return (saved, false) }
+        let name = safe.deletingPathExtension().lastPathComponent
+        guard let copy = session.store.newestReadableCopy(named: name) else { return nil }
+        return (copy.project, true)
+    }
+
+    /// Export only an actual readable saved file. Recovery remains an explicit Open action.
     private func readSong(_ url: URL) -> Project? {
-        guard let session else { return nil }
-        if let p = try? session.store.loadLatest(url) { return p }
-        return session.store.url(for: session.project).standardizedFileURL == url.standardizedFileURL ? session.project : nil
+        guard let session, let safe = InputPath.inside(session.store.documents, url.lastPathComponent),
+              ProjectStore.sameTapeLocation(safe, url) else { return nil }
+        return try? session.store.loadLatest(safe)
+    }
+
+    func clearSelection() {
+        projectURL = nil
+        song = nil
     }
 
     /// Runs `work` now, or as soon as the dub that is rendering is written.
@@ -93,6 +123,32 @@ final class ProjectsDeck: ObservableObject {
         song = nil
     }
 
+    // MARK: Project package
+
+    /// Export a saved tape and its media without loading it into the studio.
+    func exportPackage(_ target: URL? = nil, completion: @escaping (URL?) -> Void) {
+        guard let session, let url = target ?? projectURL, let picked = readSong(url) else {
+            say("SELECT A SAVED TAPE FIRST"); completion(nil); return
+        }
+        guard !packing else { say("A PROJECT PACKAGE IS STILL EXPORTING"); completion(nil); return }
+        packing = true
+        let locator = ClipLocator()
+        locator.documents = session.store.documents
+        let pack: () -> Void = { [weak self, weak session] in
+            guard let self, let session else { locator.reset(); completion(nil); return }
+            session.exportProjectPackage(savedSong: picked, locator: locator) { output, message in
+                locator.reset()
+                self.packing = false
+                self.say(message)
+                completion(output)
+            }
+        }
+        // ClipLocator's callback only runs when there are referenced clips to resolve.
+        if picked.audioClips.contains(where: { $0.isReferenced }) {
+            locator.sync(picked.audioClips) { _ in pack() }
+        } else { pack() }
+    }
+
     // MARK: Dub
 
     /// Exports the mix of `target` (else the picked song, else the open one) in `format` with
@@ -101,13 +157,19 @@ final class ProjectsDeck: ObservableObject {
         guard let session else { completion(nil); return }
         guard !dubbing else { say("STILL DUBBING — ONE AT A TIME"); completion(nil); return }
         guard session.renderJob == nil else { say("WAIT — AN EXPORT IS STILL RENDERING"); completion(nil); return }
-        let url = target ?? projectURL ?? session.store.url(for: session.project)
+        guard let url = target ?? projectURL else { say("SELECT A SAVED TAPE FIRST"); completion(nil); return }
         guard let picked = readSong(url) else { say("DUB FAILED — THE PROJECT FILE COULD NOT BE READ"); completion(nil); return }
         guard Session.renderSeconds(of: picked) != nil else { say("NOTHING TO DUB — THE SONG IS EMPTY"); completion(nil); return }
-        dubbing = true
-        if session.store.url(for: session.project).standardizedFileURL != url.standardizedFileURL {
-            session.load(projectAt: url)
+        // During normal tape-manager use the studio is parked. Hold an unsaved draft
+        // rather than replacing it; the user can resume it, save it, and try again.
+        if session.projectsPageShowing && !session.studioIsParked {
+            say("RESUME AND SAVE THE UNSAVED PROJECT FIRST"); completion(nil); return
         }
+        // Don't render the wrong arrangement if loading the selected file fails.
+        guard session.load(projectAt: url), session.project.id == picked.id else {
+            say("DUB FAILED — THE PROJECT COULD NOT BE OPENED"); completion(nil); return
+        }
+        dubbing = true
         var options = AppSettings.shared.exportOptions
         options.format = format
         render(options, waited: 0, completion: completion)
@@ -131,6 +193,9 @@ final class ProjectsDeck: ObservableObject {
     }
 
     private func finishDub(_ url: URL?, _ completion: (URL?) -> Void) {
+        // This is an internal render, not an Open action. Never leave the exported tape
+        // active behind the manager or let it be autosaved by a background transition.
+        if let session, session.projectsPageShowing { session.parkStudio() }
         dubbing = false
         say(url.map { "DUB DONE — \($0.lastPathComponent.uppercased())" } ?? "DUB FAILED — THE MIX DID NOT RENDER")
         completion(url)
@@ -139,7 +204,7 @@ final class ProjectsDeck: ObservableObject {
         work.forEach { $0() }
     }
 
-    private func say(_ text: String) {
+    func say(_ text: String) {
         message = text
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
             if self?.message == text { self?.message = nil }

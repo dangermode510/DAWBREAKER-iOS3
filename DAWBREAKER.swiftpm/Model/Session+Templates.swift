@@ -32,37 +32,38 @@ extension Session {
         return ProjectTemplateRule.start(t, name: name)
     }
 
-    /// New Tape's CREATE PROJECT (UI/NewTapeWindow.swift): the song on the deck is saved, then
-    /// a new one starts from the plan's template (or empty) under the plan's name (blank = the
-    /// first free Untitled name) with its tempo, key and scale and beats per bar, and gets the
-    /// plan's tracks the way Create New Track makes them (an instrument on every MIDI track,
-    /// the default audio patch and input on audio tracks). It opens with no undo steps and is
-    /// saved at once. Returns why the name was refused instead, changing nothing but the save.
+    /// Build the whole new tape off the live session. Save its chosen name, identity,
+    /// settings and tracks before publishing it to the arrangement. A refused write keeps
+    /// the previous studio and the form intact; no blank or half-created tape takes over.
     @discardableResult
     func createProject(_ plan: NewProjectPlan) -> String? {
-        guard saveBeforeLeaving() else { return "The current project could not be saved." }
+        if waitsForExport("CREATING A SONG") { return "Wait for the export to finish." }
         let name: String
         switch plan.resolvedName(takenStems: store.projectStems()) {
         case .success(let n): name = n
         case .failure(let refused): return refused.reason
         }
-        var song = newSong(named: name, template: plan.template ?? "")
+        guard saveBeforeLeaving() else { return "The current project could not be saved. Resume it first to protect your edits." }
+        var song: Project
+        if let template = plan.template, !template.isEmpty {
+            do { song = ProjectTemplateRule.start(try templates.load(template), name: name) }
+            catch { return "The template could not be read: \(error.localizedDescription)" }
+        } else { song = Project.new(name: name) }
         plan.applyTiming(to: &song.tempo, key: &song.key, metre: &song.timeSignature)
-        startSong(song)
         for t in plan.tracks {
             var o = NewTrackOptions()
             o.openEditor = false
-            switch t.kind {
-            case .midi:
-                o.instrument = t.instrument
-                createNewTracks(.midi, count: 1, options: o)
-            case .audio:
-                createNewTracks(.audio, count: 1, options: o)
-            }
+            o.instrument = t.instrument
+            let type: NewTrackType = t.kind == .midi ? .midi : .audio
+            song.tracks.append(contentsOf: plannedPlainTracks(type, count: 1, options: o,
+                                                               startingAt: song.tracks.count + 1))
         }
-        history.clear()                      // a new song: nothing to undo yet
+        ProjectKeyFollow.apply(to: &song)
+        do { try store.save(song) }
+        catch { return "The new project could not be saved: \(error.localizedDescription)" }
+        startSong(song)
+        didSave(project)
         if let first = project.tracks.first?.id { focusTrack(first) }
-        guard save() else { return "The new project could not be saved." }
         flash("NEW TAPE · \(name.uppercased())")
         return nil
     }

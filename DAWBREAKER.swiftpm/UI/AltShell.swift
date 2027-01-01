@@ -325,7 +325,7 @@ struct AltTopBar: View {
     /// ‹ goes to All Projects; the name (over ALL PROJECTS) opens the project menu.
     private func projectBlock(showName: Bool) -> some View {
         HStack(spacing: CGFloat(AltBarFit.gap)) {
-            Button { if session.saveBeforeLeaving(offerCopyOnRefusal: true) { showOpen = true } } label: {
+            Button { if !session.waitsForExport("OPENING PROJECTS") { showOpen = true } } label: {
                 Image(systemName: "chevron.left").font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(paletteWatch.textPrimary)
                     .frame(width: CGFloat(AltBarFit.chevron), height: 44)
