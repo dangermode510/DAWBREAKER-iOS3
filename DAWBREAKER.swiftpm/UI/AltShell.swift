@@ -546,13 +546,13 @@ struct AltTopBar: View {
     }
 
     /// Low Latency Mode (Settings › App › Recording): lit while on. While an input is heard,
-    /// plug-ins slower than the limit are bypassed and the buffer drops to 64.
+    /// the live processing path is used; the chosen buffer and plug-in states stay unchanged.
     private var lowLatencyKey: some View {
         let on = appSettings.lowLatencyMode
         return AltIconKey(icon: "gauge.with.dots.needle.67percent", lit: on, width: Self.keyWidth, height: Self.keyHeight, iconSize: Self.glyph,
                           name: "Low Latency Mode") { session.toggleLowLatencyMode() }
             .accessibilityValue(on ? "On" : "Off")
-            .dawContextMenu { Text("Low Latency Mode: plug-ins that add latency are bypassed while you monitor an input") }
+            .dawContextMenu { Text("Low Latency Mode: use live processing for played instruments and heard inputs; keep the chosen I/O buffer") }
     }
 
     /// Count-in (1234): tap turns it off and back on at the last length; hold picks the length.
