@@ -805,7 +805,14 @@ final class MidiTrackPlayer {
 
     @inline(__always) private func finishRecordCycleBlock(frames: Int, host: HostTiming, framesPerBeat: Double) {
         let end = host.midiRecordPosition(frame: max(0, frames - 1), framesPerBeat: framesPerBeat)
-        observeRecordCycle(end.lap, host: host)
+        guard let lap = end.lap else { recordCycleRun = nil; recordCycleLap = nil; return }
+        // Non-target and silent players must never produce recurring recording
+        // markers simply because the project is recording on another track.
+        guard recordCycleRun == host.run, let previous = recordCycleLap, previous != lap else { return }
+        observeRecordCycle(lap, host: host)
+        // A quiet boundary ends the current capture pass. No more markers
+        // until actual captured input initializes this cursor again.
+        if recordCycleLap == lap { recordCycleRun = nil; recordCycleLap = nil }
     }
 
     /// Audio thread. One live event at `frame` of this block into the take (while recording) or
@@ -815,11 +822,11 @@ final class MidiTrackPlayer {
         let at = host.beat + (framesPerBeat > 0 ? Double(frame) / framesPerBeat : 0)
             - host.liveShiftBeats - (host.playing ? host.midiInputShiftBeats : 0)
         let capture = host.midiRecordPosition(frame: frame, framesPerBeat: framesPerBeat)
-        observeRecordCycle(capture.lap, host: host)
         let kind = e.b0 & 0xF0
         let u = e.ump != nil ? e.nativeVoice : nil
         let w0 = u?.word0 ?? 0, w1 = u?.word1 ?? 0
         @inline(__always) func store(_ beat: Double) {
+            observeRecordCycle(capture.lap, host: host)
             recordRing.push(beat: beat, status: e.b0, data1: e.b1, data2: e.b2, port: e.port,
                             umpWord0: w0, umpWord1: w1, sourceKey: sourceKey, cycleLap: capture.lap)
         }
