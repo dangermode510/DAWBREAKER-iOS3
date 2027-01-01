@@ -151,6 +151,7 @@ extension Session {
     func midiControlEvents(_ events: [MIDIControlEvent]) {
         if hotCueMIDILearn != nil { captureHotCueMIDI(events); return }
         if midiLearnOn {
+            AUv3ObserverPump.shared.drain()
             if let e = events.last(where: { !$0.isNoteOff }) { learn(from: e) }
             for e in events { midiControlLast[e.key] = e.value }
             return

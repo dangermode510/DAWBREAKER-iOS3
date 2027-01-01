@@ -55,11 +55,11 @@ extension Session {
     private func auv3Controls(_ instance: UUID) -> (params: [AUv3Parameter], specs: [ParameterSpec], overview: [ParameterID])? {
         guard let u = auv3Unit(instance) else { return nil }
         let key = ObjectIdentifier(u)
-        if let c = auv3ControlCache[instance], c.unit == key { return (c.params, c.specs, c.overview) }
+        if let c = auv3ControlCache[instance], c.unit == key, c.revision == u.parameterTreeRevision { return (c.params, c.specs, c.overview) }
         let params = PluginControls.controls(u.parameters())
         let specs = auv3Specs(instance, params)
         let overview = u.overviewAddresses(count: PluginControls.cardCount).map(AUv3Parameter.id)
-        auv3ControlCache[instance] = (key, params, specs, overview)
+        auv3ControlCache[instance] = (key, u.parameterTreeRevision, params, specs, overview)
         return (params, specs, overview)
     }
 

@@ -1,0 +1,19 @@
+name: AUv3 parameter observer regression
+on:
+  pull_request:
+    paths:
+      - 'DAWBREAKER.swiftpm/Engine/AUv3*.swift'
+      - 'DAWBREAKER.swiftpm/Engine/AudioEngine.swift'
+      - 'DAWBREAKER.swiftpm/Model/Session*.swift'
+      - 'DAWBREAKER.swiftpm/Tests/SelfTest.swift'
+      - 'tools/auv3observer/**'
+      - '.github/workflows/auv3-observer-regression.yml'
+  workflow_dispatch:
+jobs:
+  observer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift --version
+      - run: sh tools/auv3observer/check.sh

@@ -1,5 +1,6 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import AudioToolbox
+import Atomics
 import AVFoundation
 import CoreAudioKit
 import CoreMIDI
@@ -58,6 +59,14 @@ final class AUv3Unit: SidechainReceiver {
     /// nil = too many to list, look at all of them.
     var parametersMoved: ((Set<AUParameterAddress>?) -> Void)?
     private var parameterToken: AUParameterObserverToken?
+    private var observedParameterTree: AUParameterTree?
+    private var parameterTreeObservation: NSKeyValueObservation?
+    private let treeChanged = ManagedAtomic(false)
+    private var parameterChanges: AUv3ParameterChanges?
+    private var parameterObservationEnabled = true
+    /// The generic host face caches specs only for this tree revision.
+    private(set) var parameterTreeRevision: UInt64 = 0
+    var parameterTreeChanged: (() -> Void)?
     /// Main thread. One control of the plug-in's own screen was touched or moved on its own
     /// (Learn MIDI and modulation picks follow it; the rule is `PluginGrab` in Model/MIDILearn.swift).
     var controlReported: ((AUParameterAddress, PluginGrab.Report) -> Void)?
@@ -158,8 +167,9 @@ final class AUv3Unit: SidechainReceiver {
 
     deinit {
         latencyObservation?.invalidate()
-        if let token = parameterToken { audioUnit?.parameterTree?.removeParameterObserver(token) }
-        if let token = gestureToken { audioUnit?.parameterTree?.removeParameterObserver(token) }
+        parameterTreeObservation?.invalidate()
+        if let token = parameterToken { observedParameterTree?.removeParameterObserver(token) }
+        if let token = gestureToken { observedParameterTree?.removeParameterObserver(token) }
         audioUnit?.deallocateRenderResources()
         free(outputList.unsafeMutablePointer)
     }
@@ -502,15 +512,31 @@ final class AUv3Unit: SidechainReceiver {
         }
     }
 
-    /// Every parameter change the unit reports, on whatever thread it reports it, reaches the
-    /// main thread as name + value text. Several in one run-loop turn (a preset load) are
-    /// dropped, so only a single control being moved shows.
+    /// Register once on main. The observer closures capture only atomics and the
+    /// immutable mailbox, not the unit/view or engine. KVO can also fire off-main.
     private func observeParameters(_ unit: AUAudioUnit) {
-        guard let tree = unit.parameterTree else { return }
-        let batch = ParameterChangeBatch()
-        // Cache writable addresses once. Read-only AUv3 telemetry (meters, analyzers)
-        // can report every audio block; those changes are not edits and must not wake
-        // Session or trigger an autosave / whole-window refresh.
+        guard parameterObservationEnabled else { return }
+        let signal = treeChanged
+        let work = AUv3ObserverPump.shared.work
+        parameterTreeObservation = unit.observe(\.parameterTree, options: []) { _, _ in
+            signal.store(true, ordering: .releasing)
+            work.publish()
+        }
+        installParameterObservers(unit.parameterTree)
+        AUv3ObserverPump.shared.register(self)
+    }
+
+    private func removeParameterObservers() {
+        if let token = parameterToken { observedParameterTree?.removeParameterObserver(token) }
+        if let token = gestureToken { observedParameterTree?.removeParameterObserver(token) }
+        parameterToken = nil
+        gestureToken = nil
+        observedParameterTree = nil
+        parameterChanges = nil
+    }
+
+    private func installParameterObservers(_ tree: AUParameterTree?) {
+        guard let tree else { return }
         var writable = Set<AUParameterAddress>()
         func collect(_ nodes: [AUParameterNode]) {
             for node in nodes {
@@ -519,30 +545,70 @@ final class AUv3Unit: SidechainReceiver {
             }
         }
         collect(tree.children)
-        let writableAddresses = writable
-        observeGestures(unit, writable: writable)
-        // The observer can fire from the audio thread. Ignore meters before locking or
-        // scheduling any main-thread work; writable controls still coalesce as before.
-        parameterToken = tree.token(byAddingParameterObserver: { [weak self, weak tree] address, _ in
-            guard writableAddresses.contains(address), batch.add(address) else { return }
-            DispatchQueue.main.async {
-                guard let self else { _ = batch.takeAll(); return }
-                let moved = batch.takeAll()
-                // Every control showing it (Quick Track cards, the generic window) follows.
-                self.parametersMoved?(moved)
-                // Many at once with a plug-in's view up: a preset picked in that view, which may
-                // have taken the hardware keyboard (UI/KeyHost.swift › PluginKeyboard).
-                if (moved?.count ?? 2) > 1, self.viewShowing { PluginKeyboard.mayHaveTaken() }
-                guard let moved, moved.count == 1, let address = moved.first, let p = tree?.parameter(withAddress: address),
-                      p.flags.contains(.flag_IsWritable) else { return }     // read-only = a meter, not a control
-                self.controlReported?(address, .moved(count: 1))
-                var v = p.value
-                var text = p.string(fromValue: &v)
-                if text.isEmpty { text = String(format: "%.2f", v) }
-                if let unit = p.unitName, !unit.isEmpty, !text.hasSuffix(unit) { text += " " + unit }
-                self.parameterChanged?(p.displayName.uppercased(), text)
+        let batch = AUv3ParameterChanges(writable: writable, serial: AUv3ObserverPump.shared.serial,
+                                        work: AUv3ObserverPump.shared.work)
+        observedParameterTree = tree
+        parameterChanges = batch
+        parameterToken = tree.token(byAddingParameterObserver: { address, _ in
+            batch.recordMove(address)
+        })
+        gestureToken = tree.token(byAddingParameterAutomationObserver: { count, events in
+            for i in 0..<count {
+                let event = events[i]
+                if event.eventType == .touch { batch.recordTouch(event.address) }
             }
         })
+    }
+
+    /// Main thread: ownership ends before the retired audio snapshot releases this unit.
+    /// Late callbacks still target the immutable mailbox, never the new instance.
+    func stopParameterObservation() {
+        parameterObservationEnabled = false
+        parameterTreeObservation?.invalidate()
+        parameterTreeObservation = nil
+        removeParameterObservers()
+        AUv3ObserverPump.shared.unregister(self)
+    }
+
+    /// Main thread only. Rebuild even when the AU reconfigures the same tree object.
+    /// Re-read controls wholesale after a tree change; old addresses are not edits
+    /// against the new tree, and any remaining callback writes stay in the old mailbox.
+    fileprivate func takeParameterChanges() -> AUv3ParameterChanges.Drain? {
+        guard parameterObservationEnabled else { return nil }
+        if treeChanged.exchange(false, ordering: .acquiring) {
+            removeParameterObservers()
+            installParameterObservers(audioUnit?.parameterTree)
+            parameterTreeRevision &+= 1
+            parameterTreeChanged?()
+            deliverMoves(nil)
+        }
+        return parameterChanges?.drain()
+    }
+
+    fileprivate func noteGestureSupport() { marksGestures = true }
+
+    fileprivate func deliverTouch(_ address: AUParameterAddress) {
+        guard parameterObservationEnabled,
+              let p = observedParameterTree?.parameter(withAddress: address),
+              p.flags.contains(.flag_IsWritable) else { return }
+        controlReported?(address, .touch)
+    }
+
+    fileprivate func deliverMoves(_ moved: Set<AUParameterAddress>?) {
+        guard parameterObservationEnabled else { return }
+        parametersMoved?(moved)
+        // A many-control preset wave still refreshes the host and restores keyboard focus,
+        // without presenting a spurious single-knob readout or learning an arbitrary target.
+        if (moved?.count ?? 2) > 1, viewShowing { PluginKeyboard.mayHaveTaken() }
+        guard let moved, moved.count == 1, let address = moved.first,
+              let p = observedParameterTree?.parameter(withAddress: address),
+              p.flags.contains(.flag_IsWritable) else { return }
+        controlReported?(address, .moved(count: 1))
+        var v = p.value
+        var text = p.string(fromValue: &v)
+        if text.isEmpty { text = String(format: "%.2f", v) }
+        if let unit = p.unitName, !unit.isEmpty, !text.hasSuffix(unit) { text += " " + unit }
+        parameterChanged?(p.displayName.uppercased(), text)
     }
 
     /// Main thread. Reads the unit's latency again; true when it changed. The engine also asks
@@ -563,25 +629,6 @@ final class AUv3Unit: SidechainReceiver {
         return Int((min(seconds, maximumLatency) * sampleRate).rounded())
     }
     static let maximumLatency = 2.0
-
-    /// A gesture start (touch) the plug-in marks on one of its writable controls. Plug-ins send
-    /// these from their own screen, not from render, but the block may run on any thread: it
-    /// filters before scheduling anything.
-    private func observeGestures(_ unit: AUAudioUnit, writable: Set<AUParameterAddress>) {
-        guard let tree = unit.parameterTree else { return }
-        gestureToken = tree.token(byAddingParameterAutomationObserver: { [weak self] count, events in
-            for i in 0..<count {
-                let e = events[i]
-                guard e.eventType == .touch, writable.contains(e.address) else { continue }
-                let address = e.address
-                DispatchQueue.main.async {
-                    guard let self else { return }
-                    self.marksGestures = true
-                    self.controlReported?(address, .touch)
-                }
-            }
-        })
-    }
 
     private func setState(_ s: State) {
         state = s
@@ -930,32 +977,73 @@ final class AUv3EffectProcessor: AudioProcessor, SidechainReceiver {
     }
 }
 
-/// The parameter addresses an AUv3 reported since the last main-thread look. Any thread adds;
-/// the main thread takes.
-final class ParameterChangeBatch: @unchecked Sendable {
-    private let lock = NSLock()
-    private var addresses = Set<AUParameterAddress>()
-    private var overflowed = false
-    private var scheduled = false
-    static let capacity = 64
-    /// Adds one; true when the caller must schedule the main-thread look (none is pending).
-    func add(_ a: AUParameterAddress) -> Bool {
-        lock.lock(); defer { lock.unlock() }
-        if addresses.count < ParameterChangeBatch.capacity { addresses.insert(a) } else if !addresses.contains(a) { overflowed = true }
-        if scheduled { return false }
-        scheduled = true
-        return true
+/// One common-mode main-thread poll for all hosted units. The timer never retains
+/// an AU, and stops while the registry is empty. A controller's Learn path can
+/// explicitly drain it before assigning a MIDI control.
+final class AUv3ObserverPump {
+    static let shared = AUv3ObserverPump()
+    let serial = ManagedAtomic<UInt64>(0)
+    let work = AUv3ObserverWork()
+    private final class WeakUnit {
+        weak var unit: AUv3Unit?
+        init(_ unit: AUv3Unit) { self.unit = unit }
     }
-    /// Empties the batch: every address that moved, or nil when more moved than it keeps
-    /// (a preset load: look at them all).
-    func takeAll() -> Set<AUParameterAddress>? {
-        lock.lock(); defer { lock.unlock() }
-        defer { addresses.removeAll(); overflowed = false; scheduled = false }
-        return overflowed ? nil : addresses
+    private var units: [ObjectIdentifier: WeakUnit] = [:]
+    private var timer: Timer?
+    private var draining = false
+    private var lastTouchOrder: UInt64 = 0
+    private var cleanupTicks = 0
+
+    fileprivate func register(_ unit: AUv3Unit) {
+        units[ObjectIdentifier(unit)] = WeakUnit(unit)
+        guard timer == nil else { return }
+        let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in self?.drain() }
+        timer.tolerance = 0.002
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
     }
-    /// Empties the batch: the address if exactly one control moved, else nil (a preset load).
-    func take() -> AUParameterAddress? {
-        guard let all = takeAll(), all.count == 1 else { return nil }
-        return all.first
+
+    fileprivate func unregister(_ unit: AUv3Unit) {
+        units[ObjectIdentifier(unit)] = nil
+        stopIfEmpty()
+    }
+
+    private func stopIfEmpty() {
+        if units.isEmpty { timer?.invalidate(); timer = nil }
+    }
+
+    func drain() {
+        guard !draining else { return }
+        // Ordinary ownership explicitly unregisters. Also prune weak owners once
+        // per second to cover teardown without retaining a unit or polling idle
+        // plug-in parameter trees every display frame.
+        cleanupTicks += 1
+        if cleanupTicks >= 60 {
+            cleanupTicks = 0
+            units = units.filter { $0.value.unit != nil }
+            stopIfEmpty()
+        }
+        guard work.take() else { return }
+        draining = true
+        defer { draining = false }
+        // Snapshot weak owners before invoking Session callbacks (which may change ownership).
+        let live = units.values.compactMap { $0.unit }
+        var touches: [(unit: AUv3Unit, touch: AUv3ParameterChanges.Touch)] = []
+        var moves: [(unit: AUv3Unit, moved: Set<AUParameterAddress>?)] = []
+        for unit in live {
+            if let batch = unit.takeParameterChanges() {
+                if !batch.touches.isEmpty { unit.noteGestureSupport() }
+                touches.append(contentsOf: batch.touches.map { (unit, $0) })
+                if batch.hasMoves { moves.append((unit, batch.moved)) }
+            }
+        }
+        // Gesture support must be known before movement reports; touches across all
+        // units follow global order, not dictionary iteration.
+        for entry in moves { entry.unit.deliverMoves(entry.moved) }
+        for entry in touches.sorted(by: { $0.touch.order < $1.touch.order }) {
+            guard entry.touch.order > lastTouchOrder else { continue }
+            lastTouchOrder = entry.touch.order
+            entry.unit.deliverTouch(entry.touch.address)
+        }
     }
 }
