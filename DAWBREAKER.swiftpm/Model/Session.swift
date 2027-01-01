@@ -378,6 +378,9 @@ final class Session: ObservableObject {
     var passControlLast: [Int: Double] = [:]
     /// Piano roll selection (note IDs) in the selected region.
     @Published var selectedNoteIDs: Set<UUID> = []
+    /// An arrangement focus action starts a new grid lifetime even when its fallback clip
+    /// is unchanged. The selection publishers redraw the editor; this counter need not.
+    var rollFocusRevision: UInt64 = 0
     /// The velocity window: one value shared by the piano roll's VEL, the Play Surface's VEL and
     /// the typing keyboard (C / V no longer change it).
     @Published var noteVelocity = NoteVelocity.newNotes
@@ -494,8 +497,12 @@ final class Session: ObservableObject {
     var pluginSlotFocus: UUID?
     /// The notes the last arrow-key transpose is sounding, and which press they belong to (so a
     /// quick run of presses never cuts the newest one short). Session+Notes.swift.
+    /// Notes auditioned on each track; a delayed short-preview release must not stop a newer one.
+    var auditionTicket: UInt64 = 0
+    var auditionTickets: [UUID: [Int: UInt64]] = [:]
     let transposeAudition = NoteAudition()
     var transposeAuditionPress = 0
+    var transposeAuditionTrack: UUID?
     @Published var recoveryOffer: Project?   // set only by Session (Model/Session*.swift)
     @Published var lastSaveError: String?   // set only by Session (Model/Session*.swift)
     /// When the next autosave is due (Model/ProjectRecall.swift › AutosaveRule) and the song as
@@ -532,6 +539,8 @@ final class Session: ObservableObject {
     /// Stock plug-ins' controls by the state they were read from (Model/Session+PluginControls.swift).
     var stockControlCache: [UUID: (state: Data?, specs: [ParameterSpec])] = [:]
     var auv3ControlCache: [UUID: (unit: ObjectIdentifier, params: [AUv3Parameter], specs: [ParameterSpec], overview: [ParameterID])] = [:]
+    /// Only the note grid that began this undo transaction may cancel it on a late gesture.
+    var rollEditOwner: UUID?
     var gestureBefore: Project?
 
     /// A Session that goes away (the self-test's temporary ones) stops its repeating timers;
@@ -883,6 +892,7 @@ final class Session: ObservableObject {
     /// `bringWindows` false: clips picked together across tracks move the focus and put every
     /// pop-up window away (Model/TrackWindows.swift, `regionPickShowsWindows`).
     func select(_ channelID: UUID?, bringWindows: Bool = true) {
+        if channelID != selectedChannelID && bringWindows { retireRollFocus() }
         // A multi-track selection stays while the focus moves inside it; anything else ends it.
         if let channelID, selectedTrackIDs.contains(channelID) {} else if !selectedTrackIDs.isEmpty { selectedTrackIDs = [] }
         // Several tracks picked: the selection comes first, no pop-up window shows.

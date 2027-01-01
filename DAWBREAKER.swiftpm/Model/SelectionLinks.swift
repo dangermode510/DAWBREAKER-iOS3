@@ -13,6 +13,7 @@ import Foundation
 extension Session {
     /// A tap on a track header in the Tracks area.
     func selectTrackFromHeader(_ id: UUID) {
+        retireRollFocus()
         tracksMarquee = nil
         inspectorPage = .track
         select(id)

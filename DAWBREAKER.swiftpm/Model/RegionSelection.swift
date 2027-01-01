@@ -171,6 +171,7 @@ extension Session {
     /// every deliberately selected clip. Overlap in time is NEVER implicit grouping.
     func selectRegionForDirectHit(_ id: UUID) {
         if selectedRegionIDs.count > 1 && selectedRegionIDs.contains(id) {
+            retireRollFocus()
             setKeyFocus(.tracks)
             selectedRegionID = id
             return
@@ -181,6 +182,7 @@ extension Session {
     /// A plain tap or click (released without a drag): just that clip, even when it was one of
     /// several picked. The group only holds while it is being dragged.
     func selectRegionForTap(_ id: UUID) {
+        retireRollFocus()
         setKeyFocus(.tracks)
         selectedRegionIDs = []
         selectedRegionID = id
@@ -188,6 +190,7 @@ extension Session {
 
     /// Shift-click on a region: add it to the selection, or take it out.
     func toggleRegionInSelection(_ id: UUID) {
+        retireRollFocus()
         setKeyFocus(.tracks)
         var set = selectedRegionIDs
         if set.isEmpty, let one = selectedRegionID { set = [one] }
